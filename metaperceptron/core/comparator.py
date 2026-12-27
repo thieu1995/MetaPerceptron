@@ -29,11 +29,12 @@ class MhaMlpComparator:
         obj_name (str, optional): The objective function name. Defaults to F1S or MSE for the selected task.
         verbose (bool, optional): Whether to print verbose output. Defaults to False.
         seed (int, optional): Random seed for reproducibility. Defaults to None.
+        architecture (str, optional): MLP architecture shared by all compared models.
     """
 
     def __init__(self, optim_dict=None, task="classification", hidden_layers=(10, ), act_names="ELU",
                  dropout_rates=None, act_output=None, obj_name=None, verbose=False, seed=None,
-                 lb=None, ub=None, mode='single', n_workers=None, termination=None):
+                 lb=None, ub=None, mode='single', n_workers=None, termination=None, architecture="mlp"):
         self.optim_dict = self._set_optimizer_dict(optim_dict)
         self.hidden_layers = hidden_layers
         self.act_names = act_names
@@ -49,12 +50,13 @@ class MhaMlpComparator:
         self.n_workers = n_workers
         self.termination = termination
         self.seed = seed
+        self.architecture = architecture
         self.task = task
         model_class = MhaMlpClassifier if task == "classification" else MhaMlpRegressor
         self.models = [
             model_class(hidden_layers=hidden_layers, act_names=act_names, dropout_rates=dropout_rates,
                         act_output=act_output, obj_name=self.obj_name, verbose=verbose, seed=seed,
-                        lb=lb, ub=ub, mode=mode, n_workers=n_workers, termination=termination)
+                        lb=lb, ub=ub, mode=mode, n_workers=n_workers, termination=termination, architecture=architecture)
             for _ in self.optim_dict
         ]
         self.best_estimator_ = None

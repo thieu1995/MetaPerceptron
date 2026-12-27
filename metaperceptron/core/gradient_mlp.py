@@ -59,17 +59,20 @@ class MlpClassifier(ClassifierMixin, BaseStandardMlp):
 
     device : str, default=None
         Device to use for training (e.g., "cpu" or "gpu"). If None, uses the default device.
+
+    architecture : str, default="mlp"
+        Use "residual" for a deep MLP with skip connections.
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
                  early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
-                 seed=42, verbose=True, device=None):
+                 seed=42, verbose=True, device=None, architecture="mlp"):
         # Call superclass initializer with the specified parameters.
         super().__init__(hidden_layers, act_names, dropout_rates, act_output,
                          epochs, batch_size, optim, optim_params,
                          early_stopping, n_patience, epsilon, valid_rate,
-                         seed, verbose, device)
+                         seed, verbose, device, architecture)
         self.classes_ = None
 
     def fit(self, X, y, **kwargs):
@@ -192,16 +195,18 @@ class MlpRegressor(RegressorMixin, BaseStandardMlp):
         Flag to enable verbose output during training (default is True).
     device : str, optional
         Device to use for training (default is None, which uses the default device).
+    architecture : str, default="mlp"
+        Use "residual" for a deep MLP with skip connections.
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ELU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
                  early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
-                 seed=42, verbose=True, device=None):
+                 seed=42, verbose=True, device=None, architecture="mlp"):
         super().__init__(hidden_layers, act_names, dropout_rates, act_output,
                          epochs, batch_size, optim, optim_params,
                          early_stopping, n_patience, epsilon, valid_rate,
-                         seed, verbose, device)
+                         seed, verbose, device, architecture)
 
         self.task = "regression"
 

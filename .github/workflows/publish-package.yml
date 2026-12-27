@@ -51,6 +51,7 @@ jobs:
           python -m sphinx -W -b html docs/source docs/_build/html
           python examples/exam_gradient_mlp_multi_class_classification.py
           python examples/exam_mha_mlp_regression.py
+          python examples/exam_residual_mlp.py
 
       - name: Upload test results
         if: always()

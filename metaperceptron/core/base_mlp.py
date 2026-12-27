@@ -24,6 +24,7 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_array, check_consistent_length
 from mealpy import get_optimizer_by_class, Optimizer, Problem, get_all_optimizers, FloatVar
 from permetrics import RegressionMetric
+from metaperceptron.core.architectures import ResidualBlock
 from metaperceptron.helpers.metric_util import (
     PROBABILITY_METRICS, classification_metric, get_all_classification_metrics, get_all_regression_metrics,
 )
@@ -123,7 +124,10 @@ class CustomMLP(nn.Module):
         - task (str): Task type, "classification", "binary_classification", or "regression".
         - act_output (str or None): Activation function for the output layer; uses default if None.
         - seed (int or None): The random seed for reproducibility
+        - architecture (str): Dense MLP (``"mlp"``) or residual MLP (``"residual"``).
     """
+
+    SUPPORTED_ARCHITECTURES = ("mlp", "residual")
 
     SUPPORTED_ACTIVATIONS = [
         "ReLU", "RReLU", "Hardtanh", "ReLU6",
@@ -134,7 +138,7 @@ class CustomMLP(nn.Module):
     ]
 
     def __init__(self, size_input, size_output, hidden_layers, act_names, dropout_rates,
-                 task="classification", act_output=None, seed=None):
+                 task="classification", act_output=None, seed=None, architecture="mlp"):
         """
         Initialize a customizable multi-layer perceptron (MLP) model.
         """
@@ -146,6 +150,10 @@ class CustomMLP(nn.Module):
             raise TypeError("hidden_layers must be an integer or a sequence of positive integers.")
         if any(not isinstance(width, numbers.Integral) or width <= 0 for width in hidden_layers):
             raise ValueError("Each hidden layer width must be a positive integer.")
+        if architecture not in self.SUPPORTED_ARCHITECTURES:
+            raise ValueError(f"Unknown architecture {architecture!r}. Choose from {self.SUPPORTED_ARCHITECTURES}.")
+        if architecture == "residual" and len(hidden_layers) == 0:
+            raise ValueError("A residual MLP needs at least one hidden layer.")
 
         if isinstance(act_names, str):
             act_names = [act_names] * len(hidden_layers)
@@ -169,12 +177,18 @@ class CustomMLP(nn.Module):
         with _torch_rng(_normalize_seed(seed)):
             layers = []
             in_features = size_input
+            if architecture == "residual":
+                in_features = hidden_layers[0]
+                layers.append(nn.Linear(size_input, in_features))
             for out_features, act, dropout in zip(hidden_layers, act_names, dropout_rates):
                 activation = self._get_act(act)
-                width = 2 * out_features if isinstance(activation, nn.GLU) else out_features
-                layers.extend((nn.Linear(in_features, width), activation))
-                if dropout > 0:
-                    layers.append(nn.Dropout(dropout))
+                if architecture == "residual":
+                    layers.append(ResidualBlock(in_features, out_features, activation, dropout))
+                else:
+                    width = 2 * out_features if isinstance(activation, nn.GLU) else out_features
+                    layers.extend((nn.Linear(in_features, width), activation))
+                    if dropout > 0:
+                        layers.append(nn.Dropout(dropout))
                 in_features = out_features
 
             activation = self._get_act(act_output)
@@ -301,16 +315,23 @@ class BaseMlp(BaseEstimator):
 
     SUPPORTED_CLS_METRICS = get_all_classification_metrics()
     SUPPORTED_REG_METRICS = get_all_regression_metrics()
+    SUPPORTED_ARCHITECTURES = CustomMLP.SUPPORTED_ARCHITECTURES
 
-    def __init__(self, hidden_layers, act_names, dropout_rates, task="classification", act_output=None, seed=None):
+    def __init__(self, hidden_layers, act_names, dropout_rates, task="classification", act_output=None, seed=None,
+                 architecture="mlp"):
         self.hidden_layers = hidden_layers
         self.act_names = act_names
         self.dropout_rates = dropout_rates
         self.task = task
         self.act_output = act_output
         self.seed = seed
+        self.architecture = architecture
         self.network = None
         self.loss_train = None
+
+    def __setstate__(self, state):
+        state.setdefault("architecture", "mlp")
+        super().__setstate__(state)
 
     def __repr__(self, **kwargs):
         """Pretty-print parameters like scikit-learn's Estimator."""
@@ -708,11 +729,11 @@ class BaseStandardMlp(BaseMlp):
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
                  early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
-                 seed=42, verbose=True, device=None):
+                 seed=42, verbose=True, device=None, architecture="mlp"):
         """
         Initialize the MLP with user-defined architecture, training parameters, and optimization settings.
         """
-        super().__init__(hidden_layers, act_names, dropout_rates, "classification", act_output, seed=seed)
+        super().__init__(hidden_layers, act_names, dropout_rates, "classification", act_output, seed, architecture)
         self.epochs = epochs
         self.batch_size = batch_size
         self.optim = optim
@@ -765,7 +786,8 @@ class BaseStandardMlp(BaseMlp):
         else:
             self.criterion = nn.MSELoss()
         self.network = CustomMLP(self.size_input, self.size_output, self.hidden_layers, self.act_names,
-                                 self.dropout_rates, self.task, act_output, self.seed).to(self._training_device())
+                                 self.dropout_rates, self.task, act_output, self.seed,
+                                 architecture=self.architecture).to(self._training_device())
         self.optimizer = getattr(torch.optim, self.optim)(self.network.parameters(), **(self.optim_params or {}))
 
     def _process_data(self, X, y, **kwargs):
@@ -947,11 +969,11 @@ class BaseMhaMlp(BaseMlp):
 
     def __init__(self, hidden_layers=(100,), act_names="ELU", dropout_rates=0.2, act_output=None,
                  optim="BaseGA", optim_params=None, obj_name=None, seed=42, verbose=True,
-                 lb=None, ub=None, mode='single', n_workers=None, termination=None):
+                 lb=None, ub=None, mode='single', n_workers=None, termination=None, architecture="mlp"):
         """
         Initializes the BaseMhaMlp class.
         """
-        super().__init__(hidden_layers, act_names, dropout_rates, "classification", act_output, seed=seed)
+        super().__init__(hidden_layers, act_names, dropout_rates, "classification", act_output, seed, architecture)
         self.optim = optim
         self.optim_params = optim_params
         self.verbose = verbose
@@ -1052,7 +1074,8 @@ class BaseMhaMlp(BaseMlp):
             If the task is not recognized.
         """
         self.network = CustomMLP(self.size_input, self.size_output, self.hidden_layers, self.act_names,
-                                 self.dropout_rates, self.task, self.act_output, self.seed).eval()
+                                 self.dropout_rates, self.task, self.act_output, self.seed,
+                                 architecture=self.architecture).eval()
 
         self.optimizer = self._set_optimizer(self.optim, self.optim_params)
 

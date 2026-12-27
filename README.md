@@ -147,6 +147,9 @@ print(model.evaluate(y_true=y_test, y_pred=y_pred, list_metrics=["AS", "PS", "RS
 ### Deep MLPs and reproducibility
 
 Set `hidden_layers=(64, 32, 16)` to train a fully connected MLP with three hidden layers.
+Set `architecture="residual"` to train a deep network with skip connections through either
+the gradient or Mealpy estimators. [Tabular residual MLP paper](https://arxiv.org/abs/2106.11959)
+
 Set `seed=42` for repeated training and pass the same `random_state` to any external data split.
 `MhaMlpComparator` records the seed for each trial, and `MhaMlpTuner(seed=42)` also seeds randomized search.
 A repeatable run uses the same data, device, software versions, and optimizer mode.

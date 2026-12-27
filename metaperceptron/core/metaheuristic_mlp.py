@@ -67,17 +67,20 @@ class MhaMlpClassifier(ClassifierMixin, BaseMhaMlp):
 
     termination : any, optional
         Termination criteria for optimization (default is None).
+
+    architecture : str, default="mlp"
+        Use "residual" for an MLP with skip connections.
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
                  optim="BaseGA", optim_params=None, obj_name="F1S", seed=42, verbose=True,
-                 lb=None, ub=None, mode='single', n_workers=None, termination=None):
+                 lb=None, ub=None, mode='single', n_workers=None, termination=None, architecture="mlp"):
         """
         Initializes the MhaMlpClassifier with specified parameters.
         """
         super().__init__(hidden_layers, act_names, dropout_rates, act_output,
                          optim, optim_params, obj_name, seed, verbose,
-                         lb, ub, mode, n_workers, termination)
+                         lb, ub, mode, n_workers, termination, architecture)
         self.classes_ = None  # Initialize classes to None
         self.metric_class = ClassificationMetric  # Set the metric class for evaluation
 
@@ -205,17 +208,19 @@ class MhaMlpRegressor(RegressorMixin, BaseMhaMlp):
         Number of workers for parallel processing (default is None).
     termination : any, optional
         Termination criteria for optimization (default is None).
+    architecture : str, default="mlp"
+        Use "residual" for an MLP with skip connections.
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ELU", dropout_rates=0.2, act_output=None,
                  optim="BaseGA", optim_params=None, obj_name="MSE", seed=42, verbose=True,
-                 lb=None, ub=None, mode='single', n_workers=None, termination=None):
+                 lb=None, ub=None, mode='single', n_workers=None, termination=None, architecture="mlp"):
         """
         Initializes the MhaMlpRegressor with specified parameters.
         """
         super().__init__(hidden_layers, act_names, dropout_rates, act_output,
                          optim, optim_params, obj_name, seed, verbose,
-                         lb, ub, mode, n_workers, termination)
+                         lb, ub, mode, n_workers, termination, architecture)
         self.metric_class = RegressionMetric  # Set the metric class for evaluation
 
     def fit(self, X, y):

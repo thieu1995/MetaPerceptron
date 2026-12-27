@@ -5,6 +5,7 @@
 + Train gradient classifiers with logits and return original class labels. Binary `predict_proba` now returns two columns in `classes_` order.
 + Fix parallel Mealpy objective evaluation, early stopping, bounds, and the Yeo–Johnson transformer.
 + Update CI and Read the Docs, repair examples and documentation links, and verify wheel and source distributions.
++ Add residual MLPs with configurable depth and widths to gradient and Mealpy estimators.
 
 ----------------------------------------------------------------------------------------
 # Version 2.2.0

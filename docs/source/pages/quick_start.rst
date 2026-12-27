@@ -40,6 +40,7 @@ Tutorial
 .. include:: tutorial/data_transformer.rst
 .. include:: tutorial/data.rst
 .. include:: tutorial/all_model_classes.rst
+.. include:: tutorial/mlp_architectures.rst
 .. include:: tutorial/model_functions.rst
 .. include:: tutorial/mha_mlp_tuner.rst
 .. include:: tutorial/mha_mlp_comparator.rst
