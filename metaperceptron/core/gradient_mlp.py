@@ -61,18 +61,21 @@ class MlpClassifier(ClassifierMixin, BaseStandardMlp):
         Device to use for training (e.g., "cpu" or "gpu"). If None, uses the default device.
 
     architecture : str, default="mlp"
-        Use "residual" for a deep MLP with skip connections.
+        Use "residual" for skip connections or "tabm" for a shared-weight ensemble.
+
+    ensemble_size : int, default=32
+        Number of ensemble members when using "tabm".
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
                  early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
-                 seed=42, verbose=True, device=None, architecture="mlp"):
+                 seed=42, verbose=True, device=None, architecture="mlp", ensemble_size=32):
         # Call superclass initializer with the specified parameters.
         super().__init__(hidden_layers, act_names, dropout_rates, act_output,
                          epochs, batch_size, optim, optim_params,
                          early_stopping, n_patience, epsilon, valid_rate,
-                         seed, verbose, device, architecture)
+                         seed, verbose, device, architecture, ensemble_size)
         self.classes_ = None
 
     def fit(self, X, y, **kwargs):
@@ -196,17 +199,19 @@ class MlpRegressor(RegressorMixin, BaseStandardMlp):
     device : str, optional
         Device to use for training (default is None, which uses the default device).
     architecture : str, default="mlp"
-        Use "residual" for a deep MLP with skip connections.
+        Use "residual" for skip connections or "tabm" for a shared-weight ensemble.
+    ensemble_size : int, default=32
+        Number of ensemble members when using "tabm".
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ELU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
                  early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
-                 seed=42, verbose=True, device=None, architecture="mlp"):
+                 seed=42, verbose=True, device=None, architecture="mlp", ensemble_size=32):
         super().__init__(hidden_layers, act_names, dropout_rates, act_output,
                          epochs, batch_size, optim, optim_params,
                          early_stopping, n_patience, epsilon, valid_rate,
-                         seed, verbose, device, architecture)
+                         seed, verbose, device, architecture, ensemble_size)
 
         self.task = "regression"
 
@@ -244,7 +249,10 @@ class MlpRegressor(RegressorMixin, BaseStandardMlp):
         numpy.ndarray
             Predicted values for the input features.
         """
-        return self._predict_output(X).cpu().numpy()
+        output = self._predict_output(X)
+        if output.ndim == 3:
+            output = output.mean(dim=1)
+        return output.cpu().numpy()
 
     def score(self, X, y):
         """

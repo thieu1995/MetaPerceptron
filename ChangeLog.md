@@ -6,6 +6,7 @@
 + Fix parallel Mealpy objective evaluation, early stopping, bounds, and the Yeo–Johnson transformer.
 + Update CI and Read the Docs, repair examples and documentation links, and verify wheel and source distributions.
 + Add residual MLPs with configurable depth and widths to gradient and Mealpy estimators.
++ Add TabM for gradient-trained classification and regression on numeric tabular data.
 
 ----------------------------------------------------------------------------------------
 # Version 2.2.0

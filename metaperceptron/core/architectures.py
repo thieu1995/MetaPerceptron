@@ -1,6 +1,10 @@
 """Feed-forward blocks used by the MLP estimators."""
 
+from math import sqrt
+
+import torch
 from torch import nn
+from torch.nn import functional as F
 
 
 class ResidualBlock(nn.Module):
@@ -21,3 +25,37 @@ class ResidualBlock(nn.Module):
 
     def forward(self, X):
         return self.shortcut(X) + self.branch(X)
+
+
+class BatchEnsembleLinear(nn.Module):
+    """A shared linear weight matrix with a rank-one adapter per member."""
+
+    def __init__(self, in_features, out_features, ensemble_size, first=False):
+        super().__init__()
+        bound = 1 / sqrt(in_features)
+        weight = torch.empty(out_features, in_features).uniform_(-bound, bound)
+        self.weight = nn.Parameter(weight)
+
+        input_scale = torch.ones(ensemble_size, in_features)
+        if first:
+            input_scale.bernoulli_().mul_(2).sub_(1)
+        self.input_scale = nn.Parameter(input_scale)
+        self.output_scale = nn.Parameter(torch.ones(ensemble_size, out_features))
+        shared_bias = torch.empty(out_features).uniform_(-bound, bound)
+        self.bias = nn.Parameter(shared_bias.expand(ensemble_size, -1).clone())
+
+    def forward(self, X):
+        return F.linear(X * self.input_scale, self.weight) * self.output_scale + self.bias
+
+
+class EnsembleHead(nn.Module):
+    """An independent prediction head for each ensemble member."""
+
+    def __init__(self, in_features, out_features, ensemble_size):
+        super().__init__()
+        bound = 1 / sqrt(in_features)
+        self.weight = nn.Parameter(torch.empty(ensemble_size, out_features, in_features).uniform_(-bound, bound))
+        self.bias = nn.Parameter(torch.empty(ensemble_size, out_features).uniform_(-bound, bound))
+
+    def forward(self, X):
+        return torch.einsum("bki,koi->bko", X, self.weight) + self.bias

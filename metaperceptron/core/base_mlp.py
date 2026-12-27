@@ -24,7 +24,7 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_array, check_consistent_length
 from mealpy import get_optimizer_by_class, Optimizer, Problem, get_all_optimizers, FloatVar
 from permetrics import RegressionMetric
-from metaperceptron.core.architectures import ResidualBlock
+from metaperceptron.core.architectures import BatchEnsembleLinear, EnsembleHead, ResidualBlock
 from metaperceptron.helpers.metric_util import (
     PROBABILITY_METRICS, classification_metric, get_all_classification_metrics, get_all_regression_metrics,
 )
@@ -180,21 +180,27 @@ class CustomMLP(nn.Module):
             if architecture == "residual":
                 in_features = hidden_layers[0]
                 layers.append(nn.Linear(size_input, in_features))
-            for out_features, act, dropout in zip(hidden_layers, act_names, dropout_rates):
+            for index, (out_features, act, dropout) in enumerate(zip(hidden_layers, act_names, dropout_rates)):
                 activation = self._get_act(act)
                 if architecture == "residual":
                     layers.append(ResidualBlock(in_features, out_features, activation, dropout))
                 else:
                     width = 2 * out_features if isinstance(activation, nn.GLU) else out_features
-                    layers.extend((nn.Linear(in_features, width), activation))
+                    layers.extend((self._hidden_linear(in_features, width, first=index == 0), activation))
                     if dropout > 0:
                         layers.append(nn.Dropout(dropout))
                 in_features = out_features
 
             activation = self._get_act(act_output)
             width = 2 * size_output if isinstance(activation, nn.GLU) else size_output
-            layers.extend((nn.Linear(in_features, width), activation))
+            layers.extend((self._output_linear(in_features, width), activation))
             self.network = nn.Sequential(*layers)
+
+    def _hidden_linear(self, in_features, out_features, first):
+        return nn.Linear(in_features, out_features)
+
+    def _output_linear(self, in_features, out_features):
+        return nn.Linear(in_features, out_features)
 
     def _get_act(self, act_name):
         """
@@ -276,6 +282,31 @@ class CustomMLP(nn.Module):
             - int: Total number of parameters.
         """
         return sum(param.numel() for param in self.parameters() if param.requires_grad)
+
+
+class TabM(CustomMLP):
+    """TabM backbone with shared weights and independent prediction heads.
+
+    The forward pass returns scores with shape (n_samples, ensemble_size, n_outputs).
+    """
+
+    def __init__(self, size_input, size_output, hidden_layers, act_names, dropout_rates,
+                 task="classification", act_output=None, seed=None, ensemble_size=32):
+        if not isinstance(ensemble_size, numbers.Integral) or ensemble_size < 1:
+            raise ValueError("ensemble_size must be a positive integer.")
+        if isinstance(hidden_layers, (list, tuple, np.ndarray)) and len(hidden_layers) == 0:
+            raise ValueError("TabM needs at least one hidden layer.")
+        self.ensemble_size = int(ensemble_size)
+        super().__init__(size_input, size_output, hidden_layers, act_names, dropout_rates, task, act_output, seed)
+
+    def _hidden_linear(self, in_features, out_features, first):
+        return BatchEnsembleLinear(in_features, out_features, self.ensemble_size, first)
+
+    def _output_linear(self, in_features, out_features):
+        return EnsembleHead(in_features, out_features, self.ensemble_size)
+
+    def forward(self, X):
+        return self.network(X.unsqueeze(1))
 
 
 # Custom Sklearn-compatible MLP using PyTorch
@@ -438,8 +469,11 @@ class BaseMlp(BaseEstimator):
             return self.network(X)
 
     def _predict_probabilities(self, X):
-        output = self._predict_output(X)
-        return self.network.class_probabilities(output, self.task == "binary_classification").cpu().numpy()
+        return self._class_probabilities(self._predict_output(X)).cpu().numpy()
+
+    def _class_probabilities(self, output):
+        probabilities = self.network.class_probabilities(output, self.task == "binary_classification")
+        return probabilities.mean(dim=1) if probabilities.ndim == 3 else probabilities
 
     def fit(self, X, y):
         """
@@ -720,6 +754,7 @@ class BaseStandardMlp(BaseMlp):
         Device to run the model on (e.g., "cpu" or "gpu").
     """
 
+    SUPPORTED_ARCHITECTURES = (*BaseMlp.SUPPORTED_ARCHITECTURES, "tabm")
     SUPPORTED_OPTIMIZERS = [name for name in (
         "Adafactor", "Adadelta", "Adagrad", "Adam",
         "Adamax", "AdamW", "ASGD", "LBFGS", "NAdam",
@@ -729,7 +764,7 @@ class BaseStandardMlp(BaseMlp):
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
                  early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
-                 seed=42, verbose=True, device=None, architecture="mlp"):
+                 seed=42, verbose=True, device=None, architecture="mlp", ensemble_size=32):
         """
         Initialize the MLP with user-defined architecture, training parameters, and optimization settings.
         """
@@ -744,6 +779,7 @@ class BaseStandardMlp(BaseMlp):
         self.valid_rate = valid_rate
         self.verbose = verbose
         self.device = device
+        self.ensemble_size = ensemble_size
 
         # Internal attributes for model, optimizer, and early stopping
         self.size_input = None
@@ -754,6 +790,10 @@ class BaseStandardMlp(BaseMlp):
         self.patience_count = None
         self.valid_mode = False
         self.early_stopper = None
+
+    def __setstate__(self, state):
+        state.setdefault("ensemble_size", 32)
+        super().__setstate__(state)
 
     def _training_device(self):
         device = torch.device("cuda" if self.device == "gpu" else self.device or "cpu")
@@ -785,9 +825,13 @@ class BaseStandardMlp(BaseMlp):
                 act_output = "none"
         else:
             self.criterion = nn.MSELoss()
-        self.network = CustomMLP(self.size_input, self.size_output, self.hidden_layers, self.act_names,
-                                 self.dropout_rates, self.task, act_output, self.seed,
-                                 architecture=self.architecture).to(self._training_device())
+        network_args = (self.size_input, self.size_output, self.hidden_layers, self.act_names,
+                        self.dropout_rates, self.task, act_output, self.seed)
+        if self.architecture == "tabm":
+            network = TabM(*network_args, ensemble_size=self.ensemble_size)
+        else:
+            network = CustomMLP(*network_args, architecture=self.architecture)
+        self.network = network.to(self._training_device())
         self.optimizer = getattr(torch.optim, self.optim)(self.network.parameters(), **(self.optim_params or {}))
 
     def _process_data(self, X, y, **kwargs):
@@ -824,7 +868,22 @@ class BaseStandardMlp(BaseMlp):
             self._fit(data, **kwargs)
 
     def _batch_loss(self, X, y):
-        return self.criterion(self.network(X), y)
+        output = self.network(X)
+        if output.ndim == 3:
+            target_shape = (len(y), output.shape[1], *y.shape[1:])
+            y = y.unsqueeze(1).expand(target_shape).flatten(0, 1)
+            output = output.flatten(0, 1)
+        return self.criterion(output, y)
+
+    def _validation_loss(self, X, y):
+        output = self.network(X)
+        if output.ndim != 3:
+            return self.criterion(output, y)
+        if self.task in _CLASSIFICATION_TASKS:
+            probabilities = self._class_probabilities(output)
+            log_probabilities = probabilities.clamp_min(torch.finfo(probabilities.dtype).tiny).log()
+            return nn.functional.nll_loss(log_probabilities, y.reshape(-1).long())
+        return self.criterion(output.mean(dim=1), y)
 
     def _fit(self, data, **kwargs):
         """
@@ -862,7 +921,7 @@ class BaseStandardMlp(BaseMlp):
             if self.valid_mode:
                 self.network.eval()
                 with torch.no_grad():
-                    monitored_loss = self._batch_loss(X_valid_tensor, y_valid_tensor).item()
+                    monitored_loss = self._validation_loss(X_valid_tensor, y_valid_tensor).item()
                 message += f", Validation Loss: {monitored_loss:.4f}"
             if self.verbose:
                 print(message)

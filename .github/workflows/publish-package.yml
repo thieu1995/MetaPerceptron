@@ -52,6 +52,7 @@ jobs:
           python examples/exam_gradient_mlp_multi_class_classification.py
           python examples/exam_mha_mlp_regression.py
           python examples/exam_residual_mlp.py
+          python examples/exam_tabm.py
 
       - name: Upload test results
         if: always()
