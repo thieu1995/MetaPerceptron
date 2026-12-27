@@ -30,7 +30,7 @@ In this example, we will use Iris classification dataset. We compare 3 models in
     }
 
     ## Initialize the comparator
-    compartor = MhaMlpComparator(
+    comparator = MhaMlpComparator(
         optim_dict=optim_dict,
         task="classification",
         hidden_layers=(30, ),
@@ -46,24 +46,19 @@ In this example, we will use Iris classification dataset. We compare 3 models in
     ## Perform comparison
 
     ## You can perform cross validation score method
-    results = compartor.compare_cross_val_score(X_train, y_train, metric="AS", cv=4, n_trials=2, to_csv=True)
+    results = comparator.compare_cross_val_score(X_train, y_train, metric="AS", cv=4, n_trials=2, to_csv=True)
     print(results)
 
     ## Or you can perform cross validation method
-    results = compartor.compare_cross_validate(X_train, y_train, metrics=["AS", "PS", "F1S", "NPV"],
+    results = comparator.compare_cross_validate(X_train, y_train, metrics=["AS", "PS", "F1S", "NPV"],
                                                cv=4, return_train_score=True, n_trials=2, to_csv=True)
     print(results)
 
     ## Or you can perform train and test method
-    results = compartor.compare_train_test(X_train, y_train, X_test, y_test,
+    results = comparator.compare_train_test(X_train, y_train, X_test, y_test,
                                            metrics=["AS", "PS", "F1S", "NPV"], n_trials=2, to_csv=True)
     print(results)
 
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
+The ``seed`` column records the random seed used for each trial. Cross-validation
+uses the scikit-learn scorer convention, so lower-is-better metrics such as MSE
+appear with a negative sign. Train/test results report the original metric values.

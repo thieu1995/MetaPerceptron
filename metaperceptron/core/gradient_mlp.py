@@ -130,7 +130,7 @@ class MlpClassifier(ClassifierMixin, BaseStandardMlp):
         return accuracy_score(self._labels(y), y_pred)
 
     def predict_proba(self, X):
-        """Return a probability column for each label in classes_."""
+        """Return a probability column for each label in ``classes_``."""
         return self._predict_probabilities(X)
 
     def evaluate(self, y_true, y_pred, list_metrics=("AS", "RS")):

@@ -27,9 +27,6 @@ class MhaMlpTuner:
         best_estimator_ (sklearn.base.BaseEstimator): The best estimator found during tuning.
         best_params_ (dict): The best hyperparameters found during tuning.
 
-    Methods:
-        fit(X, y): Fits the tuner to the data and tunes hyperparameters.
-        predict(X): Predicts using the best estimator.
     """
 
     def __init__(self, task="classification", param_dict=None, search_method="gridsearch", scoring=None, cv=3, seed=None, **kwargs):

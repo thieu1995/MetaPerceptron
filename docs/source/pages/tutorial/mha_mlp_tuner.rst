@@ -46,7 +46,7 @@ We tune several hyper-paramaters of both network structure and optimizer's param
         scoring='accuracy',
         cv=3,
         verbose=2,          # Example additional argument
-        random_state=42,    # Additional parameter for RandomizedSearchCV
+        seed=42,            # Seed for candidate models and RandomizedSearchCV
         n_jobs=4            # Parallelization
     )
 
@@ -57,12 +57,3 @@ We tune several hyper-paramaters of both network structure and optimizer's param
 
     y_pred = tuner.predict(X_test)
     print(tuner.best_estimator_.evaluate(y_test, y_pred, list_metrics=["AS", "PS", "RS", "F1S", "NPV"]))
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4

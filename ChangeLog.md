@@ -4,6 +4,7 @@
 + Make integer seeds reproducible across repeated fits, optimizer comparisons, and seeded randomized searches.
 + Train gradient classifiers with logits and return original class labels. Binary `predict_proba` now returns two columns in `classes_` order.
 + Fix parallel Mealpy objective evaluation, early stopping, bounds, and the Yeo–Johnson transformer.
++ Update CI and Read the Docs, repair examples and documentation links, and verify wheel and source distributions.
 
 ----------------------------------------------------------------------------------------
 # Version 2.2.0

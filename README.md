@@ -6,16 +6,16 @@
 
 ---
 
-[![GitHub release](https://img.shields.io/badge/release-2.2.0-yellow.svg)](https://github.com/thieu1995/MetaPerceptron/releases)
-[![Wheel](https://img.shields.io/pypi/wheel/gensim.svg)](https://pypi.python.org/pypi/metaperceptron) 
+[![GitHub release](https://img.shields.io/github/v/release/thieu1995/MetaPerceptron)](https://github.com/thieu1995/MetaPerceptron/releases)
+[![Wheel](https://img.shields.io/pypi/wheel/metaperceptron.svg)](https://pypi.org/project/metaperceptron/)
 [![PyPI version](https://badge.fury.io/py/metaperceptron.svg)](https://badge.fury.io/py/metaperceptron)
 ![PyPI - Python Version](https://img.shields.io/pypi/pyversions/metaperceptron.svg)
 ![PyPI - Downloads](https://img.shields.io/pypi/dm/metaperceptron.svg)
-[![Downloads](https://pepy.tech/badge/metaperceptron)](https://pepy.tech/project/metaperceptron)
-[![Tests & Publishes to PyPI](https://github.com/thieu1995/metaperceptron/actions/workflows/publish-package.yml/badge.svg)](https://github.com/thieu1995/metaperceptron/actions/workflows/publish-package.yml)
-[![Documentation Status](https://readthedocs.org/projects/metaperceptron/badge/?version=latest)](https://metaperceptron.readthedocs.io/en/latest/?badge=latest)
+[![Downloads](https://static.pepy.tech/badge/metaperceptron)](https://pepy.tech/projects/metaperceptron)
+[![CI and release](https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml/badge.svg)](https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml)
+[![Documentation Status](https://app.readthedocs.org/projects/metaperceptron/badge/?version=latest)](https://metaperceptron.readthedocs.io/en/latest/)
 [![Chat](https://img.shields.io/badge/Chat-on%20Telegram-blue)](https://t.me/+fRVCJGuGJg1mNDg1)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.10251021.svg)](https://zenodo.org/doi/10.5281/zenodo.10251021)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.10251021-blue)](https://doi.org/10.5281/zenodo.10251021)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 
@@ -32,13 +32,12 @@ feature selection, and hyperparameter tuning using the features provided by the 
 - 🧠 **Model Zoo**:
   - 200+ Metaheuristic-trained MLP Regressors
   - 200+ Metaheuristic-trained MLP Classifiers
-  - 12 Gradient Descent-trained MLP Regressors
-  - 12 Gradient Descent-trained MLP Classifiers
+  - Gradient-trained MLPs with Adam, SGD, L-BFGS and other PyTorch optimizers
 - 📏 **67+ Performance Metrics** (47 for regression, 20 for classification)
 - ⚙️ **Support**: GPU support (for GD-based models), Scikit-learn compatible API
 - 📚 **Documentation**: https://metaperceptron.readthedocs.io
-- 🐍 **Python**: 3.8+
-- 📦 **Dependencies**: numpy, scipy, scikit-learn, pytorch, mealpy, pandas, permetrics
+- 🐍 **Python**: 3.8+ (tested on 3.8–3.14)
+- 📦 **Dependencies**: NumPy, SciPy, scikit-learn, PyTorch, Mealpy 3.1.0+, pandas, Permetrics
 
 
 ## 📖 Citation
@@ -108,7 +107,7 @@ from metaperceptron import MhaMlpTuner, MhaMlpComparator
 ### 🔍 Example: Training an MLP Classifier with Genetic Algorithm
 
 In this tutorial, we will use Genetic Algorithm to train Multi-Layer Perceptron network for classification task.
-For more complex examples and use cases, please check the folder [examples](examples).
+For more examples, see the [examples directory](https://github.com/thieu1995/MetaPerceptron/tree/main/examples).
 
 ```python
 from sklearn.datasets import load_iris
@@ -119,7 +118,7 @@ from metaperceptron import DataTransformer, MhaMlpClassifier
 X, y = load_iris(return_X_y=True)
 
 ## Split train and test
-X_train, y_train, X_test, y_test = train_test_split(X, y, test_size=0.2)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
 ## Scale dataset with two methods: standard and minmax
 dt = DataTransformer(scaling_methods=("standard", "minmax"))
@@ -135,7 +134,7 @@ model = MhaMlpClassifier(hidden_layers=(50, 15), act_names="Tanh",
 model.fit(X=X_train_scaled, y=y_train)
 
 ## Test the model
-y_pred = model.predict(X_test)
+y_pred = model.predict(X_test_scaled)
 print(y_pred)
 
 ## Print the score
@@ -145,13 +144,23 @@ print(model.score(X_test_scaled, y_test))
 print(model.evaluate(y_true=y_test, y_pred=y_pred, list_metrics=["AS", "PS", "RS", "F2S", "CKS", "FBS"]))
 ```
 
+### Deep MLPs and reproducibility
+
+Set `hidden_layers=(64, 32, 16)` to train a fully connected MLP with three hidden layers.
+Set `seed=42` for repeated training and pass the same `random_state` to any external data split.
+`MhaMlpComparator` records the seed for each trial, and `MhaMlpTuner(seed=42)` also seeds randomized search.
+A repeatable run uses the same data, device, software versions, and optimizer mode.
+
+Classifier `predict_proba(X)` returns one column per class in `classes_` order. Existing binary
+code that expects a single positive-class column can use `predict_proba(X)[:, 1:2]`.
+
 ## 💬 Support
 
 - 📦 [Source Code](https://github.com/thieu1995/MetaPerceptron)
 - 📖 [Documentation](https://metaperceptron.readthedocs.io/)
 - ⬇️ [PyPI Releases](https://pypi.org/project/metaperceptron/)
 - ❗ [Report Issues](https://github.com/thieu1995/MetaPerceptron/issues)
-- 📝 [Changelog](https://github.com/thieu1995/MetaPerceptron/blob/master/ChangeLog.md)
+- 📝 [Changelog](https://github.com/thieu1995/MetaPerceptron/blob/main/ChangeLog.md)
 - 💬 [Chat Group](https://t.me/+fRVCJGuGJg1mNDg1)
 
 ---

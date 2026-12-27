@@ -6,10 +6,14 @@ After you define model, here are several functions you can call in model object.
 .. code-block:: python
 
     from metaperceptron import MhaMlpRegressor, Data
+    from sklearn.datasets import load_diabetes
 
-    data = Data(X, y)       # Assumption that you have provide this object like above
+    X, y = load_diabetes(return_X_y=True)
+    data = Data(X, y)
+    data.split_train_test(random_state=42)
 
-    model = MhaMlpRegressor(...)
+    model = MhaMlpRegressor(hidden_layers=(8,), optim_params={"epoch": 10, "pop_size": 10},
+                            lb=-200, ub=200, seed=42, verbose=False)
 
     ## Train the model
     model.fit(data.X_train, data.y_train)
@@ -36,13 +40,8 @@ After you define model, here are several functions you can call in model object.
     model.save_model(save_path="history", filename="traditional_mlp.pkl")
 
     ## Load model
-    trained_model = MlpRegressor.load_model(load_path="history", filename="traditional_mlp.pkl")
+    trained_model = MhaMlpRegressor.load_model(load_path="history", filename="traditional_mlp.pkl")
 
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
+Both classifiers return one probability column per label in ``classes_`` order.
+For binary classification, use ``model.predict_proba(X)[:, 1:2]`` to select the
+positive-class column with the same shape as in version 2.2.

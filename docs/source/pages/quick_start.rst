@@ -5,27 +5,32 @@ Installation
 Library name: `MetaPerceptron`, but distributed as: `metaperceptron`. Therefore, you can
 
 
-* Install the `current PyPI release <https://pypi.python.org/pypi/metaperceptron />`_::
+* Install the `current PyPI release <https://pypi.org/project/metaperceptron/>`_.
 
-   $ pip install metaperceptron==2.2.0
+  .. code-block:: bash
 
+     python -m pip install metaperceptron
 
-* Install directly from source code::
+* Install directly from source.
 
-   $ git clone https://github.com/thieu1995/MetaPerceptron.git
-   $ cd MetaPerceptron
-   $ python setup.py install
+  .. code-block:: bash
 
-* In case, you want to install the development version from Github::
+     git clone https://github.com/thieu1995/MetaPerceptron.git
+     cd MetaPerceptron
+     python -m pip install .
 
-   $ pip install git+https://github.com/thieu1995/MetaPerceptron
+* Install the current development branch.
 
+  .. code-block:: bash
 
-After installation, you can import MetaPerceptron as any other Python module::
+     python -m pip install git+https://github.com/thieu1995/MetaPerceptron.git@dev/2.3.0
 
-   $ python
-   >>> import metaperceptron
-   >>> metaperceptron.__version__
+Check the installed version from Python.
+
+.. code-block:: python
+
+   import metaperceptron
+   print(metaperceptron.__version__)
 
 ========
 Tutorial
@@ -40,11 +45,22 @@ Tutorial
 .. include:: tutorial/mha_mlp_comparator.rst
 
 
-.. toctree::
-   :maxdepth: 4
+Reproducibility
+===============
 
-.. toctree::
-   :maxdepth: 4
+Set ``seed`` to an integer from 0 to ``2**32 - 1`` to repeat training with the same
+data, settings, and runtime. For gradient training, the seed controls network
+initialization, the validation split, batch order, and stochastic layers such
+as dropout. For Mealpy training it controls the optimizer and the initialization
+of the PyTorch network. Mealpy evaluates candidate weights in inference mode.
 
-.. toctree::
-   :maxdepth: 4
+Set ``random_state`` separately for external scikit-learn splits and splitters.
+``MhaMlpComparator`` uses the same trial seeds for each optimizer and reports
+them in the ``seed`` column. ``MhaMlpTuner(seed=42)`` seeds candidate estimators
+and randomized search. Explicit estimator seeds in ``param_dict`` and a search
+``random_state`` override that default.
+
+Use the same hardware, device, dependency versions, data order, optimizer mode,
+and worker settings when comparing runs. CUDA kernel choices and time-based
+termination can affect repeatability. See
+`PyTorch's reproducibility notes <https://docs.pytorch.org/docs/stable/notes/randomness.html>`_.
