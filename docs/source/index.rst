@@ -6,11 +6,11 @@
 Welcome to MetaPerceptron's documentation!
 ==========================================
 
-.. image:: https://img.shields.io/badge/release-2.2.0-yellow.svg
+.. image:: https://img.shields.io/github/v/release/thieu1995/MetaPerceptron
    :target: https://github.com/thieu1995/MetaPerceptron/releases
 
-.. image:: https://img.shields.io/pypi/wheel/gensim.svg
-   :target: https://pypi.python.org/pypi/metaperceptron
+.. image:: https://img.shields.io/pypi/wheel/metaperceptron.svg
+   :target: https://pypi.org/project/metaperceptron/
 
 .. image:: https://badge.fury.io/py/metaperceptron.svg
    :target: https://badge.fury.io/py/metaperceptron
@@ -24,17 +24,17 @@ Welcome to MetaPerceptron's documentation!
 .. image:: https://img.shields.io/pypi/dm/metaperceptron.svg
    :target: https://img.shields.io/pypi/dm/metaperceptron.svg
 
-.. image:: https://github.com/thieu1995/metaperceptron/actions/workflows/publish-package.yml/badge.svg
-   :target: https://github.com/thieu1995/metaperceptron/actions/workflows/publish-package.yml
+.. image:: https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml/badge.svg
+   :target: https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml
 
-.. image:: https://pepy.tech/badge/metaperceptron
-   :target: https://pepy.tech/project/metaperceptron
+.. image:: https://static.pepy.tech/badge/metaperceptron
+   :target: https://pepy.tech/projects/metaperceptron
 
 .. image:: https://img.shields.io/github/release-date/thieu1995/metaperceptron.svg
    :target: https://img.shields.io/github/release-date/thieu1995/metaperceptron.svg
 
-.. image:: https://readthedocs.org/projects/metaperceptron/badge/?version=latest
-   :target: https://metaperceptron.readthedocs.io/en/latest/?badge=latest
+.. image:: https://app.readthedocs.org/projects/metaperceptron/badge/?version=latest
+   :target: https://metaperceptron.readthedocs.io/en/latest/
 
 .. image:: https://img.shields.io/badge/Chat-on%20Telegram-blue
    :target: https://t.me/+fRVCJGuGJg1mNDg1
@@ -45,11 +45,11 @@ Welcome to MetaPerceptron's documentation!
 .. image:: https://img.shields.io/badge/PR-Welcome-%23FF8300.svg?
    :target: https://git-scm.com/book/en/v2/GitHub-Contributing-to-a-Project
 
-.. image:: https://zenodo.org/badge/DOI/10.5281/zenodo.10251021.svg
-   :target: https://zenodo.org/doi/10.5281/zenodo.10251021
+.. image:: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.10251021-blue
+   :target: https://doi.org/10.5281/zenodo.10251021
 
 .. image:: https://img.shields.io/badge/License-GPLv3-blue.svg
-   :target: https://www.gnu.org/licenses/gpl-3.0
+   :target: https://github.com/thieu1995/MetaPerceptron/blob/main/LICENSE
 
 
 MetaPerceptron (Metaheuristic-optimized Multi-Layer Perceptron) is a Python library that implements variants and the
@@ -63,13 +63,12 @@ you can perform searches and hyperparameter tuning using the features provided b
 * **Provided Utility**: `MhaMlpTuner` and `MhaMlpComparator`
 * **Total Metaheuristic-based MLP Regressor**: > 200 Models
 * **Total Metaheuristic-based MLP Classifier**: > 200 Models
-* **Total Gradient Descent-based MLP Regressor**: 12 Models
-* **Total Gradient Descent-based MLP Classifier**: 12 Models
+* **Gradient training:** Adam, SGD, L-BFGS, and other PyTorch optimizers
 * **Supported performance metrics**: >= 67 (47 regressions and 20 classifications)
 * **Supported utility functions**: GPU for Gradient-based models, Scikit-learn compatibility, and more
 * **Documentation:** https://metaperceptron.readthedocs.io
-* **Python versions:** >= 3.8.x
-* **Dependencies:** numpy, scipy, scikit-learn, pytorch, mealpy, pandas, permetrics.
+* **Python versions:** 3.8+ (tested on 3.8–3.14)
+* **Dependencies:** numpy, scipy, scikit-learn, PyTorch, Mealpy 3.1.0 or later, pandas, permetrics.
 
 .. toctree::
    :maxdepth: 4

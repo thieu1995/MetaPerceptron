@@ -43,12 +43,3 @@ Here is how you define all of provided classes.
                           epochs=100, batch_size=16, optim="Adam", optim_params=None,
                           early_stopping=True, n_patience=10, epsilon=0.001, valid_rate=0.1,
                           seed=42, verbose=True)
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4

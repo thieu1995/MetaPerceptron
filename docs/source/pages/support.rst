@@ -69,7 +69,7 @@ Important links
 * Official document: https://metaperceptron.readthedocs.io/
 * Download releases: https://pypi.org/project/metaperceptron/
 * Issue tracker: https://github.com/thieu1995/MetaPerceptron/issues
-* Notable changes log: https://github.com/thieu1995/MetaPerceptron/blob/master/ChangeLog.md
+* Notable changes log: https://github.com/thieu1995/MetaPerceptron/blob/main/ChangeLog.md
 
 * This project also related to our another projects which are "optimization" and "machine learning", check it here:
     * https://github.com/thieu1995/mealpy
@@ -89,13 +89,3 @@ License
 =======
 
 The project is licensed under GNU General Public License (GPL) V3 license.
-
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4
-
-.. toctree::
-   :maxdepth: 4

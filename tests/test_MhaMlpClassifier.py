@@ -66,7 +66,7 @@ def test_predict_proba(classifier, data):
     # Check if predict_proba returns probabilities
     probs = classifier.predict_proba(X_test)
     assert probs.shape[0] == len(X_test)
-    assert probs.shape[1] == (1 if classifier.task == "binary_classification" else len(classifier.classes_))
+    assert probs.shape[1] == len(classifier.classes_)
 
 
 def test_score(classifier, data):

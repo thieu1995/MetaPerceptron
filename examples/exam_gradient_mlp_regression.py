@@ -21,7 +21,6 @@ data.X_train, scaler_X = data.scale(data.X_train, scaling_methods=("standard", "
 data.X_test = scaler_X.transform(data.X_test)
 
 data.y_train, scaler_y = data.scale(data.y_train, scaling_methods=("standard", "minmax"))
-data.y_test = scaler_y.transform(data.y_test)
 
 print(type(data.X_train), type(data.y_train))
 
@@ -34,7 +33,7 @@ model = MlpRegressor(hidden_layers=(30,), act_names="Tanh", dropout_rates=None, 
 model.fit(data.X_train, data.y_train)
 
 ## Test the model
-y_pred = model.predict(data.X_test)
+y_pred = scaler_y.inverse_transform(model.predict(data.X_test))
 print(y_pred)
 
 ## Calculate some metrics

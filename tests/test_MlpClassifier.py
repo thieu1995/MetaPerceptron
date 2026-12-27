@@ -88,7 +88,8 @@ def test_predict_proba(create_mlp_classifier, generate_data):
     clf.fit(X, y)
 
     probas = clf.predict_proba(X)
-    assert probas.shape == (len(X), clf.size_output)
+    assert probas.shape == (len(X), len(clf.classes_))
+    np.testing.assert_allclose(probas.sum(axis=1), 1.0, atol=1e-7)
     assert np.all((probas >= 0) & (probas <= 1))
 
 

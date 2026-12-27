@@ -10,8 +10,9 @@ import torch
 from metaperceptron import MlpRegressor
 
 # Test data
-X = np.random.rand(100, 5)  # 100 samples, 5 features each
-y = np.random.rand(100, 1)  # 100 target values
+rng = np.random.default_rng(42)
+X = rng.random((100, 5))
+y = rng.random((100, 1))
 
 
 @pytest.fixture

@@ -16,9 +16,10 @@ optim_dict = {
 }
 
 # Sample data
-X = np.random.rand(100, 5)  # 100 samples, 5 features
-y_classification = np.random.randint(0, 2, 100)  # Binary classification target
-y_regression = np.random.rand(100)  # Regression target
+rng = np.random.default_rng(42)
+X = rng.random((100, 5))
+y_classification = rng.integers(0, 2, 100)
+y_regression = rng.random(100)
 
 
 @pytest.fixture

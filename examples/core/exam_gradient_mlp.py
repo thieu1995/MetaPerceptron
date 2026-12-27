@@ -6,6 +6,8 @@
 
 from sklearn.datasets import load_iris, load_breast_cancer, load_diabetes, make_regression
 from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.compose import TransformedTargetRegressor
+from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import accuracy_score
 from metaperceptron import MlpClassifier, MlpRegressor
@@ -18,7 +20,7 @@ def check_MlpClassifier_multi_class():
     y = data.target
 
     # Split data into train and test sets
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
     # Standardize the features
     scaler = StandardScaler()
@@ -43,40 +45,30 @@ def check_MlpClassifier_multi_class_gridsearch():
     y = data.target
 
     # Split data into train and test sets
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
-    # Standardize the features
-    scaler = StandardScaler()
-    X_train = scaler.fit_transform(X_train)
-    X_test = scaler.transform(X_test)
-
-    # Define parameters for grid search
+    # Fit preprocessing and the model separately within each CV fold.
+    model = Pipeline([("scale", StandardScaler()), ("mlp", MlpClassifier(verbose=False))])
     param_grid = {
-        'hidden_layers': [(30,), (50,), [20, 10], (50, 20)],
-        'act_names': ["ReLU", "Tanh", "Sigmoid"],
-        'dropout_rates': [0.2, 0.3, None],
-        'epochs': [10, 20],
-        'batch_size': [16, 24],
-        'optim': ['Adam', 'SGD'],
-        "early_stopping": [True],
-        "valid_rate": [0.1, 0.2],
+        "mlp__hidden_layers": [(16,), (16, 8)],
+        "mlp__act_names": ["Tanh", "ReLU"],
+        "mlp__epochs": [10, 20],
+        "mlp__optim": ["Adam"],
     }
-
-    # Hyperparameter tuning with GridSearchCV
-    searcher = GridSearchCV(estimator=MlpClassifier(), param_grid=param_grid, cv=3, scoring='accuracy', verbose=2)
+    searcher = GridSearchCV(model, param_grid, cv=3, scoring="accuracy", error_score="raise")
     searcher.fit(X_train, y_train)
 
     # Get best parameters and accuracy
     print("Best Parameters:", searcher.best_params_)
-    print("Best Cross-Validation Accuracy:", searcher.best_score_)
+    print("Best Cross-Validation Score:", searcher.best_score_)
 
     # Evaluate on test set
-    best_net = searcher.best_estimator_
-    y_pred = best_net.predict(X_test)
+    best_model = searcher.best_estimator_
+    y_pred = best_model.predict(X_test)
     test_accuracy = accuracy_score(y_test, y_pred)
     print("Test Accuracy:", test_accuracy)
 
-    print(best_net.network)
+    print(best_model.named_steps["mlp"].network)
 
 
 def check_MlpClassifier_binary_class():
@@ -86,7 +78,7 @@ def check_MlpClassifier_binary_class():
     y = data.target
 
     # Split data into train and test sets
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
     # Standardize the features
     scaler = StandardScaler()
@@ -110,40 +102,30 @@ def check_MlpClassifier_binary_class_gridsearch():
     y = data.target
 
     # Split data into train and test sets
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
-    # Standardize the features
-    scaler = StandardScaler()
-    X_train = scaler.fit_transform(X_train)
-    X_test = scaler.transform(X_test)
-
-    # Define parameters for grid search
+    # Fit preprocessing and the model separately within each CV fold.
+    model = Pipeline([("scale", StandardScaler()), ("mlp", MlpClassifier(verbose=False))])
     param_grid = {
-        'hidden_layers': [(60,), (100,)],
-        'act_names': ["ReLU", "Tanh", "Sigmoid"],
-        'dropout_rates': [0.2, None],
-        'epochs': [10, 20],
-        'batch_size': [16, 24],
-        'optim': ['Adam', 'SGD'],
-        "early_stopping": [True],
-        "valid_rate": [0.1, 0.2],
+        "mlp__hidden_layers": [(16,), (16, 8)],
+        "mlp__act_names": ["Tanh", "ReLU"],
+        "mlp__epochs": [10, 20],
+        "mlp__optim": ["Adam"],
     }
-
-    # Hyperparameter tuning with GridSearchCV
-    searcher = GridSearchCV(estimator=MlpClassifier(), param_grid=param_grid, cv=3, scoring='accuracy', verbose=2)
+    searcher = GridSearchCV(model, param_grid, cv=3, scoring="accuracy", error_score="raise")
     searcher.fit(X_train, y_train)
 
     # Get best parameters and accuracy
     print("Best Parameters:", searcher.best_params_)
-    print("Best Cross-Validation Accuracy:", searcher.best_score_)
+    print("Best Cross-Validation Score:", searcher.best_score_)
 
     # Evaluate on test set
-    best_net = searcher.best_estimator_
-    y_pred = best_net.predict(X_test)
+    best_model = searcher.best_estimator_
+    y_pred = best_model.predict(X_test)
     test_accuracy = accuracy_score(y_test, y_pred)
     print("Test Accuracy:", test_accuracy)
 
-    print(best_net.network)
+    print(best_model.named_steps["mlp"].network)
 
 
 def check_MlpRegressor_single_output():
@@ -183,41 +165,28 @@ def check_MlpRegressor_single_output_gridsearch():
     # Split data into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-    # Standardize the features
-    X_scaler = StandardScaler()
-    X_train = X_scaler.fit_transform(X_train)
-    X_test = X_scaler.transform(X_test)
-
-    y_scaler = StandardScaler()
-    y_train = y_scaler.fit_transform(y_train.reshape(-1, 1))
-    y_test = y_scaler.transform(y_test.reshape(-1, 1))
-
-    # Define parameters for grid search
+    # Fit preprocessing and the model separately within each CV fold.
+    model = Pipeline([("scale", StandardScaler()), ("mlp", MlpRegressor(verbose=False))])
     param_grid = {
-        'hidden_layers': [(60,), (100,)],
-        'act_names': ["ELU", "Tanh", "Sigmoid"],
-        'dropout_rates': [0.2, None],
-        'epochs': [10, 20],
-        'batch_size': [16, 24],
-        'optim': ['Adam', 'SGD'],
-        "early_stopping": [True],
-        "valid_rate": [0.1, 0.2],
+        "mlp__hidden_layers": [(16,), (16, 8)],
+        "mlp__act_names": ["Tanh", "ReLU"],
+        "mlp__epochs": [10, 20],
+        "mlp__optim": ["Adam"],
     }
-
-    # Hyperparameter tuning with GridSearchCV
-    searcher = GridSearchCV(estimator=MlpRegressor(), param_grid=param_grid, cv=3,
-                            scoring='neg_mean_squared_error', verbose=2)
+    model = TransformedTargetRegressor(regressor=model, transformer=StandardScaler())
+    param_grid = {f"regressor__{name}": values for name, values in param_grid.items()}
+    searcher = GridSearchCV(model, param_grid, cv=3, scoring="neg_mean_squared_error", error_score="raise")
     searcher.fit(X_train, y_train)
 
     # Get best parameters and accuracy
     print("Best Parameters:", searcher.best_params_)
-    print("Best Cross-Validation Accuracy:", searcher.best_score_)
+    print("Best Cross-Validation Score:", searcher.best_score_)
 
     # Evaluate on test set
-    best_net = searcher.best_estimator_
-    # y_pred = best_net.predict(X_test)
-    print(best_net.score(X_test, y_test))
-    print(best_net.network)
+    best_model = searcher.best_estimator_
+    # y_pred = best_model.predict(X_test)
+    print(best_model.score(X_test, y_test))
+    print(best_model.regressor_.named_steps["mlp"].network)
 
 
 def check_MlpRegressor_multi_output():
@@ -255,48 +224,36 @@ def check_MlpRegressor_multi_output_gridsearch():
     # Split data into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-    # Standardize the features
-    X_scaler = StandardScaler()
-    X_train = X_scaler.fit_transform(X_train)
-    X_test = X_scaler.transform(X_test)
-
-    y_scaler = StandardScaler()
-    y_train = y_scaler.fit_transform(y_train)
-    y_test = y_scaler.transform(y_test)
-
-    # Define parameters for grid search
+    # Fit preprocessing and the model separately within each CV fold.
+    model = Pipeline([("scale", StandardScaler()), ("mlp", MlpRegressor(verbose=False))])
     param_grid = {
-        'hidden_layers': [(60,), (100,)],
-        'act_names': ["ELU", "Tanh", "Sigmoid"],
-        'dropout_rates': [0.2, None],
-        'epochs': [10, 20],
-        'batch_size': [16, 24],
-        'optim': ['Adam', 'SGD'],
-        "early_stopping": [True],
-        "valid_rate": [0.1, 0.2],
+        "mlp__hidden_layers": [(16,), (16, 8)],
+        "mlp__act_names": ["Tanh", "ReLU"],
+        "mlp__epochs": [10, 20],
+        "mlp__optim": ["Adam"],
     }
-
-    # Hyperparameter tuning with GridSearchCV
-    searcher = GridSearchCV(estimator=MlpRegressor(), param_grid=param_grid, cv=3,
-                            scoring='neg_mean_squared_error', verbose=2)
+    model = TransformedTargetRegressor(regressor=model, transformer=StandardScaler())
+    param_grid = {f"regressor__{name}": values for name, values in param_grid.items()}
+    searcher = GridSearchCV(model, param_grid, cv=3, scoring="neg_mean_squared_error", error_score="raise")
     searcher.fit(X_train, y_train)
 
     # Get best parameters and accuracy
     print("Best Parameters:", searcher.best_params_)
-    print("Best Cross-Validation Accuracy:", searcher.best_score_)
+    print("Best Cross-Validation Score:", searcher.best_score_)
 
     # Evaluate on test set
-    best_net = searcher.best_estimator_
-    # y_pred = best_net.predict(X_test)
-    print(best_net.score(X_test, y_test))
-    print(best_net.network)
+    best_model = searcher.best_estimator_
+    # y_pred = best_model.predict(X_test)
+    print(best_model.score(X_test, y_test))
+    print(best_model.regressor_.named_steps["mlp"].network)
 
 
-check_MlpClassifier_multi_class()
-check_MlpClassifier_multi_class_gridsearch()
-check_MlpClassifier_binary_class()
-check_MlpClassifier_binary_class_gridsearch()
-check_MlpRegressor_single_output()
-check_MlpRegressor_single_output_gridsearch()
-check_MlpRegressor_multi_output()
-check_MlpRegressor_multi_output_gridsearch()
+if __name__ == "__main__":
+    check_MlpClassifier_multi_class()
+    check_MlpClassifier_multi_class_gridsearch()
+    check_MlpClassifier_binary_class()
+    check_MlpClassifier_binary_class_gridsearch()
+    check_MlpRegressor_single_output()
+    check_MlpRegressor_single_output_gridsearch()
+    check_MlpRegressor_multi_output()
+    check_MlpRegressor_multi_output_gridsearch()

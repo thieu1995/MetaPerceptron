@@ -1,3 +1,23 @@
+# Version 2.3.0
+
+### New architectures
+
+- Add `architecture="residual"` to gradient and Mealpy estimators for deep MLPs with skip connections and configurable block widths.
+- Add `architecture="tabm"` and `architecture="tabm-mini"` to gradient estimators for numeric tabular data. Both train a shared-weight ensemble for classification or regression. TabM-mini shares all hidden-layer parameters and learns an input adapter for each member.
+
+### Classifier API
+
+- Both `predict_proba()` methods return probabilities in `classes_` order. Binary output changes from `(n_samples, 1)` to `(n_samples, 2)`. Use `model.predict_proba(X)[:, 1:2]` to keep the positive-class column.
+- Train gradient classifiers with logits and return original class labels from `predict()`.
+
+### Compatibility and fixes
+
+- Require Mealpy 3.1.0 or later. CI covers Python 3.8 through 3.14.
+- Make seeded fits, comparisons and randomized searches repeatable under the same runtime settings.
+- Fix parallel Mealpy objective evaluation, early stopping, bounds, and Yeo–Johnson scaling.
+- Update examples, documentation, CI and distribution checks.
+
+----------------------------------------------------------------------------------------
 
 # Version 2.2.0
 

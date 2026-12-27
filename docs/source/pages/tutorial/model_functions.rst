@@ -6,10 +6,14 @@ After you define model, here are several functions you can call in model object.
 .. code-block:: python
 
     from metaperceptron import MhaMlpRegressor, Data
+    from sklearn.datasets import load_diabetes
 
-    data = Data(X, y)       # Assumption that you have provide this object like above
+    X, y = load_diabetes(return_X_y=True)
+    data = Data(X, y)
+    data.split_train_test(random_state=42)
 
-    model = MhaMlpRegressor(...)
+    model = MhaMlpRegressor(hidden_layers=(8,), optim_params={"epoch": 10, "pop_size": 10},
+                            lb=-200, ub=200, seed=42, verbose=False)
 
     ## Train the model
     model.fit(data.X_train, data.y_train)
@@ -36,13 +40,33 @@ After you define model, here are several functions you can call in model object.
     model.save_model(save_path="history", filename="traditional_mlp.pkl")
 
     ## Load model
-    trained_model = MlpRegressor.load_model(load_path="history", filename="traditional_mlp.pkl")
+    trained_model = MhaMlpRegressor.load_model(load_path="history", filename="traditional_mlp.pkl")
 
-.. toctree::
-   :maxdepth: 4
+.. _probability-output:
 
-.. toctree::
-   :maxdepth: 4
+Classifier probability output
+-----------------------------
 
-.. toctree::
-   :maxdepth: 4
+Starting in 2.3, ``MlpClassifier`` and ``MhaMlpClassifier`` return an array with
+shape ``(n_samples, n_classes)`` from ``predict_proba(X)``. Column ``i`` gives
+the probability of label ``model.classes_[i]``. For two classes, the output
+has two columns and each row sums to one.
+
+Use the second column if your code expects the probability of ``classes_[1]``.
+The slice retains the ``(n_samples, 1)`` shape used in version 2.2.
+
+.. code-block:: python
+
+    import numpy as np
+    from metaperceptron import MlpClassifier
+
+    X = [[-2.0], [-1.0], [1.0], [2.0]]
+    y = ["cold", "cold", "warm", "warm"]
+    model = MlpClassifier(epochs=5, valid_rate=None, seed=42, verbose=False).fit(X, y)
+
+    probabilities = model.predict_proba(X)
+    assert model.classes_.tolist() == ["cold", "warm"]
+    np.testing.assert_allclose(probabilities.sum(axis=1), 1.0)
+
+    warm_probability = probabilities[:, 1:2]
+    predicted_labels = model.predict(X)

@@ -28,11 +28,12 @@ def is_in_bound(value, bound):
     Raises:
         ValueError: If the bound is not a tuple or list.
     """
-    ops = None
     if type(bound) is tuple:
         ops = operator.lt
     elif type(bound) is list:
         ops = operator.le
+    else:
+        raise ValueError("bound must be a tuple or list.")
     if bound[0] == float("-inf") and bound[1] == float("inf"):
         return True
     elif bound[0] == float("-inf") and ops(value, bound[1]):
@@ -55,9 +56,7 @@ def is_str_in_list(value: str, my_list: list):
     Returns:
         bool: True if the value is in the list, False otherwise.
     """
-    if type(value) == str and my_list is not None:
-        return True if value in my_list else False
-    return False
+    return isinstance(value, str) and my_list is not None and value in my_list
 
 
 def check_int(name: str, value: None, bound=None):
