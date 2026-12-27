@@ -3,7 +3,7 @@ from metaperceptron import __version__
 project = "metaperceptron"
 copyright = "2023, Thieu"
 author = "Thieu"
-release = __version__
+version = release = __version__
 
 extensions = [
     "sphinx.ext.autodoc",
