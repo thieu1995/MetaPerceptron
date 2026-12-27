@@ -7,6 +7,10 @@ from torch import nn
 from torch.nn import functional as F
 
 
+def _member_signs(ensemble_size, in_features):
+    return torch.empty(ensemble_size, in_features).bernoulli_(0.5).mul_(2).sub_(1)
+
+
 class ResidualBlock(nn.Module):
     """Pre-normalized dense block with a learned shortcut when widths differ."""
 
@@ -36,9 +40,7 @@ class BatchEnsembleLinear(nn.Module):
         weight = torch.empty(out_features, in_features).uniform_(-bound, bound)
         self.weight = nn.Parameter(weight)
 
-        input_scale = torch.ones(ensemble_size, in_features)
-        if first:
-            input_scale.bernoulli_().mul_(2).sub_(1)
+        input_scale = _member_signs(ensemble_size, in_features) if first else torch.ones(ensemble_size, in_features)
         self.input_scale = nn.Parameter(input_scale)
         self.output_scale = nn.Parameter(torch.ones(ensemble_size, out_features))
         shared_bias = torch.empty(out_features).uniform_(-bound, bound)
@@ -46,6 +48,17 @@ class BatchEnsembleLinear(nn.Module):
 
     def forward(self, X):
         return F.linear(X * self.input_scale, self.weight) * self.output_scale + self.bias
+
+
+class MemberInputScaling(nn.Module):
+    """Learn a feature scale for each member before any shared linear layer."""
+
+    def __init__(self, in_features, ensemble_size):
+        super().__init__()
+        self.scale = nn.Parameter(_member_signs(ensemble_size, in_features))
+
+    def forward(self, X):
+        return X * self.scale
 
 
 class EnsembleHead(nn.Module):

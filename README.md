@@ -150,8 +150,9 @@ Set `hidden_layers=(64, 32, 16)` to train a fully connected MLP with three hidde
 Set `architecture="residual"` to train a deep network with skip connections through either
 the gradient or Mealpy estimators. [Tabular residual MLP paper](https://arxiv.org/abs/2106.11959)
 
-With the gradient estimators, set `architecture="tabm"` and `ensemble_size=8`
-to train a parameter-sharing ensemble for numeric tabular data. [TabM paper](https://arxiv.org/abs/2410.24210)
+With the gradient estimators, set `architecture="tabm"` or `architecture="tabm-mini"` and
+`ensemble_size=8` to train a parameter-sharing ensemble for numeric tabular data.
+TabM-mini learns one input adapter and shares all hidden layer parameters. [TabM paper](https://arxiv.org/abs/2410.24210)
 
 Set `seed=42` for repeated training and pass the same `random_state` to any external data split.
 `MhaMlpComparator` records the seed for each trial, and `MhaMlpTuner(seed=42)` also seeds randomized search.

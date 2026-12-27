@@ -61,10 +61,10 @@ class MlpClassifier(ClassifierMixin, BaseStandardMlp):
         Device to use for training (e.g., "cpu" or "gpu"). If None, uses the default device.
 
     architecture : str, default="mlp"
-        Use "residual" for skip connections or "tabm" for a shared-weight ensemble.
+        Use "residual" for skip connections or "tabm" and "tabm-mini" for shared-weight ensembles.
 
     ensemble_size : int, default=32
-        Number of ensemble members when using "tabm".
+        Number of members for TabM architectures.
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
@@ -199,9 +199,9 @@ class MlpRegressor(RegressorMixin, BaseStandardMlp):
     device : str, optional
         Device to use for training (default is None, which uses the default device).
     architecture : str, default="mlp"
-        Use "residual" for skip connections or "tabm" for a shared-weight ensemble.
+        Use "residual" for skip connections or "tabm" and "tabm-mini" for shared-weight ensembles.
     ensemble_size : int, default=32
-        Number of ensemble members when using "tabm".
+        Number of members for TabM architectures.
     """
 
     def __init__(self, hidden_layers=(100,), act_names="ELU", dropout_rates=0.2, act_output=None,

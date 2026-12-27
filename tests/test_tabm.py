@@ -5,7 +5,7 @@ from sklearn.base import clone
 from sklearn.datasets import load_iris, make_regression
 
 from metaperceptron import MlpClassifier, MlpRegressor
-from metaperceptron.core.architectures import BatchEnsembleLinear
+from metaperceptron.core.architectures import BatchEnsembleLinear, MemberInputScaling
 
 
 def test_batch_ensemble_shares_weights_and_initializes_adapters():
@@ -24,11 +24,14 @@ def test_batch_ensemble_shares_weights_and_initializes_adapters():
 
 
 @pytest.mark.parametrize("binary", [True, False])
-def test_tabm_classifier_averages_member_probabilities(binary):
+@pytest.mark.parametrize("architecture", ["tabm", "tabm-mini"])
+def test_tabm_classifier_averages_member_probabilities(binary, architecture):
     X, y = load_iris(return_X_y=True)
     if binary:
         y = y == 2
-    classifier = MlpClassifier(architecture="tabm", ensemble_size=4, hidden_layers=(8, 6), epochs=3, verbose=False).fit(X, y)
+    classifier = MlpClassifier(
+        architecture=architecture, ensemble_size=4, hidden_layers=(8, 6), epochs=3, verbose=False,
+    ).fit(X, y)
     with torch.no_grad():
         scores = classifier.network(torch.tensor(X, dtype=torch.float32))
         if binary:
@@ -43,9 +46,10 @@ def test_tabm_classifier_averages_member_probabilities(binary):
     np.testing.assert_array_equal(classifier.predict(X), classifier.classes_[expected.argmax(axis=1)])
 
 
-def test_tabm_regressor_trains_member_losses_and_reproduces_averages():
+@pytest.mark.parametrize("architecture", ["tabm", "tabm-mini"])
+def test_tabm_regressor_trains_member_losses_and_reproduces_averages(architecture):
     X, y = make_regression(n_samples=32, n_features=4, n_targets=2, random_state=4)
-    estimator = MlpRegressor(architecture="tabm", ensemble_size=4, hidden_layers=(8, 6),
+    estimator = MlpRegressor(architecture=architecture, ensemble_size=4, hidden_layers=(8, 6),
                              epochs=3, batch_size=8, seed=3, verbose=False)
     fitted = clone(estimator).fit(X, y)
     tensor_X, tensor_y = torch.tensor(X, dtype=torch.float32), torch.tensor(y, dtype=torch.float32)
@@ -62,3 +66,13 @@ def test_tabm_rejects_nonpositive_ensemble_size():
     X, y = load_iris(return_X_y=True)
     with pytest.raises(ValueError, match="ensemble_size must be a positive integer"):
         MlpClassifier(architecture="tabm", ensemble_size=0, verbose=False).fit(X, y)
+
+
+def test_tabm_mini_keeps_only_the_input_adapter():
+    X, y = load_iris(return_X_y=True)
+    classifier = MlpClassifier(ensemble_size=4, hidden_layers=(8, 6), epochs=1, verbose=False)
+    full = clone(classifier).set_params(architecture="tabm").fit(X, y)
+    mini = clone(classifier).set_params(architecture="tabm-mini").fit(X, y)
+    assert sum(isinstance(layer, MemberInputScaling) for layer in mini.network.modules()) == 1
+    assert not any(isinstance(layer, BatchEnsembleLinear) for layer in mini.network.modules())
+    assert mini.network.get_weights_size() < full.network.get_weights_size()

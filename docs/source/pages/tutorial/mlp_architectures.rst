@@ -56,3 +56,10 @@ classification or the mean of member outputs for regression. Set
 This implementation uses the shared-batch setting with numeric inputs
 described by Gorishniy et al. See
 `TabM: Advancing Tabular Deep Learning with Parameter-Efficient Ensembling <https://arxiv.org/abs/2410.24210>`_.
+
+TabM-mini
+---------
+
+Set ``architecture="tabm-mini"`` to keep a single trainable feature scaling
+adapter at the input and share all hidden layer parameters. The independent
+prediction heads, ``ensemble_size``, and prediction aggregation work as in TabM.

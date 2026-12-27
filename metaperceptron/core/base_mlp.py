@@ -24,7 +24,7 @@ from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_array, check_consistent_length
 from mealpy import get_optimizer_by_class, Optimizer, Problem, get_all_optimizers, FloatVar
 from permetrics import RegressionMetric
-from metaperceptron.core.architectures import BatchEnsembleLinear, EnsembleHead, ResidualBlock
+from metaperceptron.core.architectures import BatchEnsembleLinear, EnsembleHead, MemberInputScaling, ResidualBlock
 from metaperceptron.helpers.metric_util import (
     PROBABILITY_METRICS, classification_metric, get_all_classification_metrics, get_all_regression_metrics,
 )
@@ -307,6 +307,16 @@ class TabM(CustomMLP):
 
     def forward(self, X):
         return self.network(X.unsqueeze(1))
+
+
+class TabMMini(TabM):
+    """TabM variant with an input scaling adapter and fully shared hidden layers."""
+
+    def _hidden_linear(self, in_features, out_features, first):
+        linear = nn.Linear(in_features, out_features)
+        if first:
+            return nn.Sequential(MemberInputScaling(in_features, self.ensemble_size), linear)
+        return linear
 
 
 # Custom Sklearn-compatible MLP using PyTorch
@@ -754,7 +764,8 @@ class BaseStandardMlp(BaseMlp):
         Device to run the model on (e.g., "cpu" or "gpu").
     """
 
-    SUPPORTED_ARCHITECTURES = (*BaseMlp.SUPPORTED_ARCHITECTURES, "tabm")
+    _ENSEMBLES = {"tabm": TabM, "tabm-mini": TabMMini}
+    SUPPORTED_ARCHITECTURES = (*BaseMlp.SUPPORTED_ARCHITECTURES, *_ENSEMBLES)
     SUPPORTED_OPTIMIZERS = [name for name in (
         "Adafactor", "Adadelta", "Adagrad", "Adam",
         "Adamax", "AdamW", "ASGD", "LBFGS", "NAdam",
@@ -827,8 +838,8 @@ class BaseStandardMlp(BaseMlp):
             self.criterion = nn.MSELoss()
         network_args = (self.size_input, self.size_output, self.hidden_layers, self.act_names,
                         self.dropout_rates, self.task, act_output, self.seed)
-        if self.architecture == "tabm":
-            network = TabM(*network_args, ensemble_size=self.ensemble_size)
+        if self.architecture in self._ENSEMBLES:
+            network = self._ENSEMBLES[self.architecture](*network_args, ensemble_size=self.ensemble_size)
         else:
             network = CustomMLP(*network_args, architecture=self.architecture)
         self.network = network.to(self._training_device())
