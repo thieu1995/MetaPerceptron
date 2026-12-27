@@ -6,50 +6,52 @@
 Welcome to MetaPerceptron's documentation!
 ==========================================
 
-.. image:: https://img.shields.io/github/v/release/thieu1995/MetaPerceptron
-   :target: https://github.com/thieu1995/MetaPerceptron/releases
+.. only:: builder_html
 
-.. image:: https://img.shields.io/pypi/wheel/metaperceptron.svg
-   :target: https://pypi.org/project/metaperceptron/
+   .. image:: https://img.shields.io/github/v/release/thieu1995/MetaPerceptron
+      :target: https://github.com/thieu1995/MetaPerceptron/releases
 
-.. image:: https://badge.fury.io/py/metaperceptron.svg
-   :target: https://badge.fury.io/py/metaperceptron
+   .. image:: https://img.shields.io/pypi/wheel/metaperceptron.svg
+      :target: https://pypi.org/project/metaperceptron/
 
-.. image:: https://img.shields.io/pypi/pyversions/metaperceptron.svg
-   :target: https://www.python.org/
+   .. image:: https://badge.fury.io/py/metaperceptron.svg
+      :target: https://badge.fury.io/py/metaperceptron
 
-.. image:: https://img.shields.io/pypi/status/metaperceptron.svg
-   :target: https://img.shields.io/pypi/status/metaperceptron.svg
+   .. image:: https://img.shields.io/pypi/pyversions/metaperceptron.svg
+      :target: https://www.python.org/
 
-.. image:: https://img.shields.io/pypi/dm/metaperceptron.svg
-   :target: https://img.shields.io/pypi/dm/metaperceptron.svg
+   .. image:: https://img.shields.io/pypi/status/metaperceptron.svg
+      :target: https://img.shields.io/pypi/status/metaperceptron.svg
 
-.. image:: https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml/badge.svg
-   :target: https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml
+   .. image:: https://img.shields.io/pypi/dm/metaperceptron.svg
+      :target: https://img.shields.io/pypi/dm/metaperceptron.svg
 
-.. image:: https://static.pepy.tech/badge/metaperceptron
-   :target: https://pepy.tech/projects/metaperceptron
+   .. image:: https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml/badge.svg
+      :target: https://github.com/thieu1995/MetaPerceptron/actions/workflows/publish-package.yml
 
-.. image:: https://img.shields.io/github/release-date/thieu1995/metaperceptron.svg
-   :target: https://img.shields.io/github/release-date/thieu1995/metaperceptron.svg
+   .. image:: https://static.pepy.tech/badge/metaperceptron
+      :target: https://pepy.tech/projects/metaperceptron
 
-.. image:: https://app.readthedocs.org/projects/metaperceptron/badge/?version=latest
-   :target: https://metaperceptron.readthedocs.io/en/latest/
+   .. image:: https://img.shields.io/github/release-date/thieu1995/metaperceptron.svg
+      :target: https://img.shields.io/github/release-date/thieu1995/metaperceptron.svg
 
-.. image:: https://img.shields.io/badge/Chat-on%20Telegram-blue
-   :target: https://t.me/+fRVCJGuGJg1mNDg1
+   .. image:: https://app.readthedocs.org/projects/metaperceptron/badge/?version=latest
+      :target: https://metaperceptron.readthedocs.io/en/latest/
 
-.. image:: https://img.shields.io/github/contributors/thieu1995/metaperceptron.svg
-   :target: https://img.shields.io/github/contributors/thieu1995/metaperceptron.svg
+   .. image:: https://img.shields.io/badge/Chat-on%20Telegram-blue
+      :target: https://t.me/+fRVCJGuGJg1mNDg1
 
-.. image:: https://img.shields.io/badge/PR-Welcome-%23FF8300.svg?
-   :target: https://git-scm.com/book/en/v2/GitHub-Contributing-to-a-Project
+   .. image:: https://img.shields.io/github/contributors/thieu1995/metaperceptron.svg
+      :target: https://img.shields.io/github/contributors/thieu1995/metaperceptron.svg
 
-.. image:: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.10251021-blue
-   :target: https://doi.org/10.5281/zenodo.10251021
+   .. image:: https://img.shields.io/badge/PR-Welcome-%23FF8300.svg?
+      :target: https://git-scm.com/book/en/v2/GitHub-Contributing-to-a-Project
 
-.. image:: https://img.shields.io/badge/License-GPLv3-blue.svg
-   :target: https://github.com/thieu1995/MetaPerceptron/blob/main/LICENSE
+   .. image:: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.10251021-blue
+      :target: https://doi.org/10.5281/zenodo.10251021
+
+   .. image:: https://img.shields.io/badge/License-GPLv3-blue.svg
+      :target: https://github.com/thieu1995/MetaPerceptron/blob/main/LICENSE
 
 
 MetaPerceptron (Metaheuristic-optimized Multi-Layer Perceptron) is a Python library that implements variants and the
