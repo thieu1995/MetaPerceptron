@@ -6,6 +6,7 @@
 
 from sklearn.exceptions import NotFittedError
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
+from metaperceptron.core.base_mlp import _normalize_seed
 from metaperceptron.helpers.metric_util import get_metric_sklearn
 from metaperceptron.core.metaheuristic_mlp import MhaMlpRegressor, MhaMlpClassifier
 
@@ -31,7 +32,7 @@ class MhaMlpTuner:
         predict(X): Predicts using the best estimator.
     """
 
-    def __init__(self, task="classification", param_dict=None, search_method="gridsearch", scoring=None, cv=3, **kwargs):
+    def __init__(self, task="classification", param_dict=None, search_method="gridsearch", scoring=None, cv=3, seed=None, **kwargs):
         """
         Initializes the tuner
 
@@ -39,7 +40,8 @@ class MhaMlpTuner:
             task (str): The task to be tuned (e.g., classification or regression).
             param_dict (dict): The parameter grid or distributions for hyperparameter tuning.
             search_method (str): The method for tuning (e.g., 'gridsearch', 'randomsearch').
-            **kwargs: Additional arguments for tuning methods like cv, n_iter, etc.
+            seed (int, optional): Seed for randomized search and the candidate estimators.
+            **kwargs: Additional arguments for tuning methods like n_iter, random_state, etc.
         """
         self.task = task
         if task not in ("classification", "regression"):
@@ -49,6 +51,7 @@ class MhaMlpTuner:
         self.search_method = search_method.lower()
         self.scoring = scoring
         self.cv = cv
+        self.seed = seed
         self.kwargs = kwargs
         self.searcher = None
         self.best_estimator_ = None
@@ -65,17 +68,18 @@ class MhaMlpTuner:
             raise ValueError("Searching hyper-parameter requires a param_dict as a dictionary.")
         if not self.scoring:
             raise ValueError("Searching hyper-parameter requires a scoring method.")
-        metrics = get_metric_sklearn(task=self.task, metric_names=[self.scoring])
-        if len(metrics) == 1:
-            self.scoring = metrics[self.scoring]
+        scoring = self.scoring
+        if isinstance(scoring, str):
+            scoring = get_metric_sklearn(task=self.task, metric_names=[scoring])[scoring]
+        seed = _normalize_seed(getattr(self, "seed", None))
+        estimator = self.model_class() if seed is None else self.model_class(seed=seed)
         if self.search_method == "gridsearch":
-            return GridSearchCV(estimator=self.model_class(), param_grid=self.param_dict,
-                                scoring=self.scoring, cv=self.cv, **self.kwargs)
-        elif self.search_method == "randomsearch":
-            return RandomizedSearchCV(estimator=self.model_class(), param_distributions=self.param_dict,
-                                      scoring=self.scoring, cv=self.cv, **self.kwargs)
-        else:
-            raise ValueError(f"Unsupported searching method: {self.search_method}")
+            return GridSearchCV(estimator=estimator, param_grid=self.param_dict, scoring=scoring, cv=self.cv, **self.kwargs)
+        if self.search_method == "randomsearch":
+            kwargs = dict(self.kwargs)
+            kwargs.setdefault("random_state", seed)
+            return RandomizedSearchCV(estimator=estimator, param_distributions=self.param_dict, scoring=scoring, cv=self.cv, **kwargs)
+        raise ValueError(f"Unsupported searching method: {self.search_method}")
 
     def fit(self, X, y):
         """
@@ -88,10 +92,11 @@ class MhaMlpTuner:
         Returns:
             self: Fitted tuner object.
         """
-        self.searcher = self._get_search_object()
-        self.searcher.fit(X, y)
-        self.best_estimator_ = self.searcher.best_estimator_
-        self.best_params_ = self.searcher.best_params_
+        searcher = self._get_search_object()
+        searcher.fit(X, y)
+        self.searcher = searcher
+        self.best_estimator_ = getattr(searcher, "best_estimator_", None)
+        self.best_params_ = getattr(searcher, "best_params_", None)
         return self
 
     def predict(self, X):

@@ -1,4 +1,11 @@
+# Version 2.3.0
 
++ Require Mealpy 3.1.0 or later and test Python 3.8 through 3.14.
++ Make integer seeds reproducible across repeated fits, optimizer comparisons, and seeded randomized searches.
++ Train gradient classifiers with logits and return original class labels. Binary `predict_proba` now returns two columns in `classes_` order.
++ Fix parallel Mealpy objective evaluation, early stopping, bounds, and the Yeo–Johnson transformer.
+
+----------------------------------------------------------------------------------------
 # Version 2.2.0
 
 + Update latest version of dependencies `mealpy` to 3.0.2 and `permetrics` to 2.0.0

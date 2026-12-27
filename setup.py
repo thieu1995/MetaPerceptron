@@ -5,28 +5,20 @@
 # --------------------------------------------------%
 
 import setuptools
-import os
+from pathlib import Path
 import re
 
 
-with open("requirements.txt") as f:
-    REQUIREMENTS = f.read().splitlines()
+ROOT = Path(__file__).resolve().parent
+REQUIREMENTS = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
 
 
 def get_version():
-    init_path = os.path.join(os.path.dirname(__file__), 'metaperceptron', '__init__.py')
-    with open(init_path, 'r', encoding='utf-8') as f:
-        init_content = f.read()
+    init_content = (ROOT / "metaperceptron" / "__init__.py").read_text(encoding="utf-8")
     version_match = re.search(r"^__version__ = ['\"]([^'\"]+)['\"]", init_content, re.M)
     if version_match:
         return version_match.group(1)
     raise RuntimeError("Unable to find version string.")
-
-
-def readme():
-    with open('README.md', encoding='utf-8') as f:
-        res = f.read()
-    return res
 
 
 setuptools.setup(
@@ -35,13 +27,12 @@ setuptools.setup(
     author="Thieu",
     author_email="nguyenthieu2102@gmail.com",
     description="MetaPerceptron: A Standardized Framework for Metaheuristic-Trained Multi-Layer Perceptron",
-    long_description=readme(),
+    long_description=(ROOT / "README.md").read_text(encoding="utf-8"),
     long_description_content_type="text/markdown",
     keywords=["multi-layer perceptron", "machine learning", "artificial intelligence",
-              "deep learning", "neural networks", "single hidden layer network",
-              "random projection", "FLANN", "feed-forward neural network", "artificial neural network",
+              "deep learning", "neural networks", "feed-forward neural network", "artificial neural network",
               "classification", "regression", "supervised learning", "online learning", "generalization",
-              "optimization algorithms", "Kernel MLP", "Cross-validation"
+              "optimization algorithms", "Cross-validation",
               "Genetic algorithm (GA)", "Particle swarm optimization (PSO)", "Ant colony optimization (ACO)",
               "Differential evolution (DE)", "Simulated annealing", "Grey wolf optimizer (GWO)",
               "Whale Optimization Algorithm (WOA)", "confusion matrix", "recall", "precision", "accuracy",
@@ -76,6 +67,7 @@ setuptools.setup(
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
         "Topic :: System :: Benchmark",
         "Topic :: Scientific/Engineering",
         "Topic :: Scientific/Engineering :: Mathematics",
@@ -90,7 +82,7 @@ setuptools.setup(
     ],
     install_requires=REQUIREMENTS,
     extras_require={
-        "dev": ["pytest==7.1.2", "pytest-cov==4.0.0", "flake8>=4.0.1"],
+        "dev": ["pytest>=7.4", "pytest-cov>=4.1", "flake8>=6"],
     },
     python_requires='>=3.8',
 )

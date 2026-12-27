@@ -3,24 +3,60 @@
 #       Email: nguyenthieu2102@gmail.com            %
 #       Github: https://github.com/thieu1995        %
 # --------------------------------------------------%
-import numbers
+from contextlib import contextmanager
+from copy import deepcopy
+from pathlib import Path
+from threading import RLock
 from typing import TypeVar
 import inspect
+import numbers
 import pickle
 import pprint
 import numpy as np
 import pandas as pd
-from pathlib import Path
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
 from sklearn.base import BaseEstimator
-from mealpy import get_optimizer_by_class, Optimizer, get_all_optimizers, FloatVar
-from permetrics import ClassificationMetric, RegressionMetric
-from metaperceptron.helpers.metric_util import get_all_regression_metrics, get_all_classification_metrics
+from sklearn.exceptions import NotFittedError
+from sklearn.model_selection import train_test_split
+from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.validation import check_array, check_consistent_length
+from mealpy import get_optimizer_by_class, Optimizer, Problem, get_all_optimizers, FloatVar
+from permetrics import RegressionMetric
+from metaperceptron.helpers.metric_util import (
+    PROBABILITY_METRICS, classification_metric, get_all_classification_metrics, get_all_regression_metrics,
+)
 from metaperceptron.helpers import validator
 
 # Create a TypeVar for the base class
 EstimatorType = TypeVar('EstimatorType', bound='BaseMlp')
+_TORCH_RNG_LOCK = RLock()
+_CLASSIFICATION_TASKS = ("classification", "binary_classification")
+
+
+def _normalize_seed(seed):
+    if seed is None:
+        return None
+    if not isinstance(seed, numbers.Integral) or not 0 <= seed < 2**32:
+        raise ValueError("seed must be an integer between 0 and 2**32 - 1, or None.")
+    return int(seed)
+
+
+@contextmanager
+def _torch_rng(seed, device=None):
+    """Isolate initialization and stochastic training from the caller's PyTorch RNG."""
+    with _TORCH_RNG_LOCK:
+        if seed is None:
+            yield
+            return
+        devices = [device] if device is not None and device.type == "cuda" else []
+        with torch.random.fork_rng(devices=devices):
+            torch.random.default_generator.manual_seed(seed)
+            if devices:
+                with torch.cuda.device(device):
+                    torch.cuda.manual_seed(seed)
+            yield
 
 
 class EarlyStopper:
@@ -42,6 +78,10 @@ class EarlyStopper:
             - patience (int): Maximum number of epochs without improvement before stopping.
             - epsilon (float): Minimum loss reduction to reset the patience counter.
         """
+        if not isinstance(patience, numbers.Integral) or patience < 1:
+            raise ValueError("n_patience must be a positive integer.")
+        if not np.isfinite(epsilon) or epsilon < 0:
+            raise ValueError("epsilon must be nonnegative and finite.")
         self.patience = patience
         self.epsilon = epsilon
         self.counter = 0
@@ -57,16 +97,12 @@ class EarlyStopper:
         Returns:
             - bool: True if training should stop, False otherwise.
         """
-        if loss < self.min_loss:
-            # Loss has improved; reset counter and update min_loss
+        if loss < self.min_loss - self.epsilon:
             self.min_loss = loss
             self.counter = 0
-        elif loss > (self.min_loss + self.epsilon):
-            # Loss did not improve sufficiently; increment counter
+        else:
             self.counter += 1
-            if self.counter >= self.patience:
-                return True
-        return False
+        return self.counter >= self.patience
 
 
 class CustomMLP(nn.Module):
@@ -90,11 +126,11 @@ class CustomMLP(nn.Module):
     """
 
     SUPPORTED_ACTIVATIONS = [
-        "Threshold", "ReLU", "RReLU", "Hardtanh", "ReLU6",
+        "ReLU", "RReLU", "Hardtanh", "ReLU6",
         "Sigmoid", "Hardsigmoid", "Tanh", "SiLU", "Mish", "Hardswish", "ELU",
         "CELU", "SELU", "GLU", "GELU", "Hardshrink", "LeakyReLU",
-        "LogSigmoid", "Softplus", "Softshrink", "MultiheadAttention", "PReLU",
-        "Softsign", "Tanhshrink", "Softmin", "Softmax", "Softmax2d", "LogSoftmax",
+        "LogSigmoid", "Softplus", "Softshrink", "PReLU",
+        "Softsign", "Tanhshrink", "Softmin", "Softmax", "LogSoftmax", "Identity", "none",
     ]
 
     def __init__(self, size_input, size_output, hidden_layers, act_names, dropout_rates,
@@ -104,66 +140,47 @@ class CustomMLP(nn.Module):
         """
         super(CustomMLP, self).__init__()
 
-        if seed is not None:
-            torch.manual_seed(seed)
-            if torch.cuda.is_available():
-                torch.cuda.manual_seed_all(seed)
-
-        # Ensure hidden_layers is a valid list, tuple, or numpy array
-        if not isinstance(hidden_layers, (list, tuple, np.ndarray, int)):
-            raise TypeError('hidden_layers must be a list or tuple or a numpy array.')
-        if type(hidden_layers) is int:
+        if isinstance(hidden_layers, numbers.Integral):
             hidden_layers = [hidden_layers]
+        if not isinstance(hidden_layers, (list, tuple, np.ndarray)):
+            raise TypeError("hidden_layers must be an integer or a sequence of positive integers.")
+        if any(not isinstance(width, numbers.Integral) or width <= 0 for width in hidden_layers):
+            raise ValueError("Each hidden layer width must be a positive integer.")
 
-        # Ensure act_names is a valid list, tuple, numpy array, or str
-        if not isinstance(act_names, (list, tuple, np.ndarray, str)):
-            raise TypeError('act_names must be a list or tuple or a numpy array or name of activation functions.')
-        else:
-            if type(act_names) is str:
-                act_names = [act_names] * len(hidden_layers)
-            elif len(act_names) != len(hidden_layers):
-                raise ValueError('if act_names is list, then len(act_names) must equal len(hidden_layers).')
+        if isinstance(act_names, str):
+            act_names = [act_names] * len(hidden_layers)
+        if not isinstance(act_names, (list, tuple, np.ndarray)) or len(act_names) != len(hidden_layers):
+            raise ValueError("act_names must be an activation name or contain one name per hidden layer.")
 
-        # Configure dropout rates
         if dropout_rates is None:
-            dropout_rates = [0] * len(hidden_layers)
-        elif isinstance(dropout_rates, (list, tuple, np.ndarray, float)):
-            if type(dropout_rates) is float and 0 < dropout_rates < 1:
-                dropout_rates = [dropout_rates] * len(hidden_layers)
-            elif len(dropout_rates) != len(hidden_layers):
-                raise ValueError('if dropout_rates is list, then len(dropout_rates) must equal len(hidden_layers).')
-        else:
-            raise TypeError('dropout_rates must be a list or tuple or a numpy array or float.')
+            dropout_rates = 0
+        if isinstance(dropout_rates, numbers.Real):
+            if not 0 <= dropout_rates <= 1:
+                raise ValueError("Each dropout rate must be between 0 and 1.")
+            dropout_rates = [dropout_rates] * len(hidden_layers)
+        if not isinstance(dropout_rates, (list, tuple, np.ndarray)) or len(dropout_rates) != len(hidden_layers):
+            raise ValueError("dropout_rates must be a number or contain one rate per hidden layer.")
+        if any(not isinstance(rate, numbers.Real) or not 0 <= rate <= 1 for rate in dropout_rates):
+            raise ValueError("Each dropout rate must be between 0 and 1.")
 
-        # Determine activation for the output layer based on the task
         if act_output is None:
-            if task == 'classification':
-                act_out = nn.Softmax(dim=1)
-            elif task == 'binary_classification':
-                act_out = nn.Sigmoid()
-            else:  # regression
-                act_out = nn.Identity()
-        else:
-            act_out = self._get_act(act_output)()
+            act_output = {"classification": "Softmax", "binary_classification": "Sigmoid"}.get(task, "none")
 
-        # Initialize the layers
-        layers = []
-        in_features = size_input
+        with _torch_rng(_normalize_seed(seed)):
+            layers = []
+            in_features = size_input
+            for out_features, act, dropout in zip(hidden_layers, act_names, dropout_rates):
+                activation = self._get_act(act)
+                width = 2 * out_features if isinstance(activation, nn.GLU) else out_features
+                layers.extend((nn.Linear(in_features, width), activation))
+                if dropout > 0:
+                    layers.append(nn.Dropout(dropout))
+                in_features = out_features
 
-        # Create each hidden layer with specified activation and dropout
-        for out_features, act, dropout in zip(hidden_layers, act_names, dropout_rates):
-            layers.append(nn.Linear(in_features, out_features))
-            layers.append(self._get_act(act))
-            if dropout > 0:
-                layers.append(nn.Dropout(dropout))
-            in_features = out_features  # Update input for next layer
-
-        # Add output layer
-        layers.append(nn.Linear(in_features, size_output))
-        layers.append(act_out)
-
-        # Combine all layers
-        self.network = nn.Sequential(*layers)
+            activation = self._get_act(act_output)
+            width = 2 * size_output if isinstance(activation, nn.GLU) else size_output
+            layers.extend((nn.Linear(in_features, width), activation))
+            self.network = nn.Sequential(*layers)
 
     def _get_act(self, act_name):
         """
@@ -175,12 +192,13 @@ class CustomMLP(nn.Module):
         Returns:
             - nn.Module: The activation function module.
         """
-        if act_name == "Softmax":
-            return nn.Softmax(dim=0)
-        elif act_name == "none":
+        if act_name not in self.SUPPORTED_ACTIVATIONS:
+            raise ValueError(f"Unknown activation {act_name!r}. Choose from {self.SUPPORTED_ACTIVATIONS}.")
+        if act_name in ("Softmax", "LogSoftmax", "Softmin"):
+            return getattr(nn, act_name)(dim=-1)
+        if act_name == "none":
             return nn.Identity()
-        else:
-            return getattr(nn.modules.activation, act_name)()
+        return getattr(nn, act_name)()
 
     def forward(self, x):
         """
@@ -194,6 +212,18 @@ class CustomMLP(nn.Module):
         """
         return self.network(x)
 
+    def class_probabilities(self, output, binary):
+        """Convert network scores to probabilities in class order."""
+        activation = self.network[-1]
+        if binary:
+            positive = output if isinstance(activation, nn.Sigmoid) else output.sigmoid()
+            return torch.cat((1 - positive, positive), dim=-1)
+        if isinstance(activation, nn.Softmax):
+            return output
+        if isinstance(activation, nn.LogSoftmax):
+            return output.exp()
+        return output.softmax(dim=-1)
+
     def set_weights(self, solution):
         """
         Set network weights based on a given solution vector.
@@ -201,9 +231,14 @@ class CustomMLP(nn.Module):
         Parameters:
             - solution (np.ndarray): A flat array of weights to set in the model.
         """
+        solution = np.asarray(solution)
+        if solution.shape != (self.get_weights_size(),):
+            raise ValueError(f"Expected a flat solution with {self.get_weights_size()} weights.")
         with torch.no_grad():
             idx = 0
             for param in self.network.parameters():
+                if not param.requires_grad:
+                    continue
                 param_size = param.numel()
                 # Ensure dtype and device consistency
                 param.copy_(torch.tensor(solution[idx:idx + param_size], dtype=param.dtype, device=param.device).view(param.shape))
@@ -216,7 +251,8 @@ class CustomMLP(nn.Module):
         Returns:
             - np.ndarray: Flattened array of the model's weights.
         """
-        return np.concatenate([param.data.cpu().numpy().flatten() for param in self.network.parameters()])
+        return np.concatenate([param.detach().cpu().numpy().ravel() for param in self.network.parameters()
+                               if param.requires_grad])
 
     def get_weights_size(self):
         """
@@ -275,7 +311,7 @@ class BaseMlp(BaseEstimator):
         self.seed = seed
         self.network = None
         self.loss_train = None
-    
+
     def __repr__(self, **kwargs):
         """Pretty-print parameters like scikit-learn's Estimator."""
         param_order = list(inspect.signature(self.__init__).parameters.keys())
@@ -287,7 +323,7 @@ class BaseMlp(BaseEstimator):
         else:
             formatted_params = ",\n  ".join(f"{k}={pprint.pformat(v)}" for k, v in param_dict.items())
             return f"{self.__class__.__name__}(\n  {formatted_params}\n)"
-        
+
     @staticmethod
     def _check_method(method=None, list_supported_methods=None):
         """
@@ -324,6 +360,65 @@ class BaseMlp(BaseEstimator):
               other stochastic operations.
         """
         self.seed = seed
+
+    def _training_features(self, X, y):
+        X = check_array(X, dtype=np.float32)
+        check_consistent_length(X, y)
+        self.size_input = self.n_features_in_ = X.shape[1]
+        return X
+
+    @staticmethod
+    def _labels(y):
+        y = np.asarray(y)
+        if y.ndim == 2:
+            if y.shape[1] == 1:
+                y = y[:, 0]
+            elif np.all((y == 0) | (y == 1)) and np.all(y.sum(axis=1) == 1):
+                y = y.argmax(axis=1)
+            else:
+                raise ValueError("Classification targets must contain one class per sample.")
+        if y.ndim != 1:
+            raise ValueError("Classification targets must contain one class per sample.")
+        return y
+
+    def _classification_data(self, X, y):
+        y = self._labels(y)
+        check_classification_targets(y)
+        classes, y = np.unique(y, return_inverse=True)
+        if classes.size < 2:
+            raise ValueError("Classification requires at least two classes.")
+        X = self._training_features(X, y)
+        self.classes_ = classes
+        self.task = "binary_classification" if classes.size == 2 else "classification"
+        self.size_output = 1 if classes.size == 2 else classes.size
+        return X, y
+
+    def _regression_data(self, X, y):
+        y = check_array(y, ensure_2d=False, dtype=float)
+        X = self._training_features(X, y)
+        if y.ndim == 2 and y.shape[1] == 1:
+            y = y[:, 0]
+        self.size_output = 1 if y.ndim == 1 else y.shape[1]
+        self.task = "regression" if y.ndim == 1 else "multi_regression"
+        return X, y
+
+    def __sklearn_is_fitted__(self):
+        return self.network is not None and self.loss_train is not None
+
+    def _predict_output(self, X):
+        if not self.__sklearn_is_fitted__():
+            raise NotFittedError("Call fit before making predictions.")
+        X = check_array(X, dtype=np.float32)
+        if X.shape[1] != self.size_input:
+            raise ValueError(f"X has {X.shape[1]} features, but {self.__class__.__name__} expects {self.size_input}.")
+        X = torch.as_tensor(X, device=next(self.network.parameters()).device)
+        self.network.eval()
+        with torch.no_grad():
+            return self.network(X)
+
+    def _predict_probabilities(self, X):
+        output = self._predict_output(X)
+        return self.network.class_probabilities(output, self.task == "binary_classification").cpu().numpy()
 
     def fit(self, X, y):
         """
@@ -411,8 +506,8 @@ class BaseMlp(BaseEstimator):
         dict
             Dictionary of calculated metric values.
         """
-        cm = ClassificationMetric(y_true, y_pred)
-        return cm.get_metrics_by_list_names(list_metrics)
+        y_true = self._labels(y_true)
+        return {name: classification_metric(name, y_true, y_pred) for name in list_metrics}
 
     def evaluate(self, y_true, y_pred, list_metrics=None):
         """
@@ -492,8 +587,18 @@ class BaseMlp(BaseEstimator):
         """
         Path(save_path).mkdir(parents=True, exist_ok=True)
         y_pred = self.predict(X)
-        data = {"y_true": np.squeeze(np.asarray(y_true)), "y_pred": np.squeeze(np.asarray(y_pred))}
-        pd.DataFrame(data).to_csv(f"{save_path}/{filename}", index=False)
+        check_consistent_length(y_true, y_pred)
+        true = np.asarray(y_true).reshape(len(y_pred), -1)
+        pred = np.asarray(y_pred).reshape(len(y_pred), -1)
+        if true.shape != pred.shape:
+            raise ValueError("y_true must have the same number of outputs as the predictions.")
+        if pred.shape[1] == 1:
+            data = {"y_true": true[:, 0], "y_pred": pred[:, 0]}
+        else:
+            data = {f"{name}_{index + 1}": values[:, index]
+                    for name, values in (("y_true", true), ("y_pred", pred))
+                    for index in range(values.shape[1])}
+        pd.DataFrame(data).to_csv(Path(save_path) / filename, index=False)
 
     def save_model(self, save_path="history", filename="model.pkl"):
         """
@@ -509,7 +614,8 @@ class BaseMlp(BaseEstimator):
         Path(save_path).mkdir(parents=True, exist_ok=True)
         if filename[-4:] != ".pkl":
             filename += ".pkl"
-        pickle.dump(self, open(f"{save_path}/{filename}", 'wb'))
+        with (Path(save_path) / filename).open("wb") as file:
+            pickle.dump(self, file)
 
     @staticmethod
     def load_model(load_path="history", filename="model.pkl") -> EstimatorType:
@@ -530,7 +636,8 @@ class BaseMlp(BaseEstimator):
         """
         if filename[-4:] != ".pkl":
             filename += ".pkl"
-        return pickle.load(open(f"{load_path}/{filename}", 'rb'))
+        with (Path(load_path) / filename).open("rb") as file:
+            return pickle.load(file)
 
 
 class BaseStandardMlp(BaseMlp):
@@ -587,16 +694,16 @@ class BaseStandardMlp(BaseMlp):
 
     verbose : bool
         If True, outputs training progress.
-        
+
     device : str
         Device to run the model on (e.g., "cpu" or "gpu").
     """
 
-    SUPPORTED_OPTIMIZERS = [
+    SUPPORTED_OPTIMIZERS = [name for name in (
         "Adafactor", "Adadelta", "Adagrad", "Adam",
         "Adamax", "AdamW", "ASGD", "LBFGS", "NAdam",
-        "RAdam", "RMSprop", "Rprop", "SGD", "SparseAdam",
-    ]
+        "RAdam", "RMSprop", "Rprop", "SGD",
+    ) if hasattr(torch.optim, name)]
 
     def __init__(self, hidden_layers=(100,), act_names="ReLU", dropout_rates=0.2, act_output=None,
                  epochs=1000, batch_size=16, optim="Adam", optim_params=None,
@@ -610,20 +717,12 @@ class BaseStandardMlp(BaseMlp):
         self.batch_size = batch_size
         self.optim = optim
         self.optim_params = optim_params
-        if optim_params is None:
-            self.optim_params = {}
         self.early_stopping = early_stopping
         self.n_patience = n_patience
         self.epsilon = epsilon
         self.valid_rate = valid_rate
         self.verbose = verbose
-        if device == 'gpu':
-            if torch.cuda.is_available():
-                self.device = 'cuda'
-            else:
-                raise ValueError("GPU is not available. Please set device to 'cpu'.")
-        else:
-            self.device = "cpu"
+        self.device = device
 
         # Internal attributes for model, optimizer, and early stopping
         self.size_input = None
@@ -635,6 +734,14 @@ class BaseStandardMlp(BaseMlp):
         self.valid_mode = False
         self.early_stopper = None
 
+    def _training_device(self):
+        device = torch.device("cuda" if self.device == "gpu" else self.device or "cpu")
+        if device.type not in ("cpu", "cuda"):
+            raise ValueError("device must be a CPU or CUDA device.")
+        if device.type == "cuda" and not torch.cuda.is_available():
+            raise ValueError("CUDA is unavailable. Use device='cpu'.")
+        return device
+
     def build_model(self):
         """
         Build and initialize the MLP model, optimizer, and criterion based on user specifications.
@@ -642,37 +749,60 @@ class BaseStandardMlp(BaseMlp):
         This function sets up the model structure, optimizer type and parameters,
         and loss criterion depending on the task type (classification or regression).
         """
-        if self.early_stopping:
-            # Initialize early stopper if early stopping is enabled
-            self.early_stopper = EarlyStopper(patience=self.n_patience, epsilon=self.epsilon)
+        self.early_stopper = EarlyStopper(self.n_patience, self.epsilon) if self.early_stopping else None
+        if self.optim not in self.SUPPORTED_OPTIMIZERS:
+            raise ValueError(f"Unsupported optimizer {self.optim!r}. Choose from {self.SUPPORTED_OPTIMIZERS}.")
+        act_output = self.act_output
 
-        # Define model, optimizer, and loss criterion based on task
-        self.network = CustomMLP(self.size_input, self.size_output, self.hidden_layers, self.act_names,
-                               self.dropout_rates, self.task, self.act_output, self.seed).to(self.device)
-        self.optimizer = getattr(torch.optim, self.optim)(self.network.parameters(), **self.optim_params)
-
-        # Select loss function based on task type
         if self.task == "classification":
             self.criterion = nn.CrossEntropyLoss()
+            if act_output in (None, "Softmax", "LogSoftmax"):
+                act_output = "none"
         elif self.task == "binary_classification":
             self.criterion = nn.BCEWithLogitsLoss()
+            if act_output in (None, "Sigmoid"):
+                act_output = "none"
         else:
             self.criterion = nn.MSELoss()
+        self.network = CustomMLP(self.size_input, self.size_output, self.hidden_layers, self.act_names,
+                                 self.dropout_rates, self.task, act_output, self.seed).to(self._training_device())
+        self.optimizer = getattr(torch.optim, self.optim)(self.network.parameters(), **(self.optim_params or {}))
 
     def _process_data(self, X, y, **kwargs):
-        """
-        Process and prepare data for training.
+        """Create a seeded training loader and optional validation tensors."""
+        seed = _normalize_seed(self.seed)
+        self.valid_mode = self.valid_rate is not None
+        device = self._training_device()
+        target_dtype = torch.long if self.task == "classification" else torch.float32
 
-        Parameters
-        ----------
-        X : array-like
-            Feature data for training.
-        y : array-like
-            Target labels or values for training.
-        **kwargs : additional keyword arguments
-            Additional parameters for data processing, if needed.
-        """
-        pass  # Placeholder for data processing logic
+        def as_tensors(features, targets):
+            targets = torch.as_tensor(targets, dtype=target_dtype, device=device)
+            if target_dtype == torch.float32 and targets.ndim == 1:
+                targets = targets.unsqueeze(1)
+            return torch.as_tensor(features, dtype=torch.float32, device=device), targets
+
+        X_valid_tensor, y_valid_tensor = None, None
+        if self.valid_mode:
+            if not 0 < self.valid_rate < 1:
+                raise ValueError("valid_rate must be between 0 and 1, or None.")
+            stratify = y if self.task in _CLASSIFICATION_TASKS else None
+            X, X_valid, y, y_valid = train_test_split(X, y, test_size=self.valid_rate, random_state=seed, stratify=stratify)
+            X_valid_tensor, y_valid_tensor = as_tensors(X_valid, y_valid)
+
+        generator = torch.Generator().manual_seed(seed) if seed is not None else None
+        loader = DataLoader(TensorDataset(*as_tensors(X, y)), batch_size=self.batch_size, shuffle=True, generator=generator)
+        return loader, X_valid_tensor, y_valid_tensor
+
+    def _train(self, X, y, **kwargs):
+        if not isinstance(self.epochs, numbers.Integral) or self.epochs < 1:
+            raise ValueError("epochs must be a positive integer.")
+        data = self._process_data(X, y, **kwargs)
+        self.build_model()
+        with _torch_rng(_normalize_seed(self.seed), self._training_device()):
+            self._fit(data, **kwargs)
+
+    def _batch_loss(self, X, y):
+        return self.criterion(self.network(X), y)
 
     def _fit(self, data, **kwargs):
         """
@@ -685,55 +815,48 @@ class BaseStandardMlp(BaseMlp):
         **kwargs : additional keyword arguments
             Additional parameters for training, if needed.
         """
-        # Unpack training and validation data
         train_loader, X_valid_tensor, y_valid_tensor = data
-
-        # Start training
+        best_loss = float("inf")
+        best_state = None
         self.loss_train = []
         for epoch in range(self.epochs):
-            self.network.train()  # Set model to training mode
-
-            # Initialize total loss for this epoch
+            self.network.train()
             total_loss = 0.0
-
-            # Training step over batches
             for batch_X, batch_y in train_loader:
-                self.optimizer.zero_grad()  # Clear gradients
+                def closure():
+                    self.optimizer.zero_grad()
+                    loss = self._batch_loss(batch_X, batch_y)
+                    loss.backward()
+                    return loss
 
-                # Forward pass
-                output = self.network(batch_X)
-                loss = self.criterion(output, batch_y)  # Compute loss
+                loss = self.optimizer.step(closure)
+                total_loss += loss.item() * len(batch_y)
 
-                # Backpropagation and optimization
-                loss.backward()
-                self.optimizer.step()
-
-                total_loss += loss.item()  # Accumulate batch loss
-
-            # Calculate average training loss for this epoch
-            avg_loss = total_loss / len(train_loader)
+            avg_loss = total_loss / len(train_loader.dataset)
             self.loss_train.append(avg_loss)
 
-            # Perform validation if validation mode is enabled
+            monitored_loss = avg_loss
+            message = f"Epoch: {epoch + 1}, Train Loss: {avg_loss:.4f}"
             if self.valid_mode:
-                self.network.eval()  # Set model to evaluation mode
+                self.network.eval()
                 with torch.no_grad():
-                    val_output = self.network(X_valid_tensor)
-                    val_loss = self.criterion(val_output, y_valid_tensor)
+                    monitored_loss = self._batch_loss(X_valid_tensor, y_valid_tensor).item()
+                message += f", Validation Loss: {monitored_loss:.4f}"
+            if self.verbose:
+                print(message)
+            if self.early_stopper is not None:
+                if monitored_loss < best_loss:
+                    best_loss = monitored_loss
+                    best_state = deepcopy(self.network.state_dict())
+                if not self.early_stopper.early_stop(monitored_loss):
+                    continue
+                if self.verbose:
+                    print(f"Early stopping at epoch {epoch + 1}")
+                break
 
-                # Early stopping based on validation loss
-                if self.early_stopping and self.early_stopper.early_stop(val_loss):
-                    print(f"Early stopping at epoch {epoch + 1}")
-                    break
-                if self.verbose:
-                    print(f"Epoch: {epoch + 1}, Train Loss: {avg_loss:.4f}, Validation Loss: {val_loss:.4f}")
-            else:
-                # Early stopping based on training loss if no validation is used
-                if self.early_stopping and self.early_stopper.early_stop(avg_loss):
-                    print(f"Early stopping at epoch {epoch + 1}")
-                    break
-                if self.verbose:
-                    print(f"Epoch: {epoch + 1}, Train Loss: {avg_loss:.4f}")
+        if best_state is not None:
+            self.network.load_state_dict(best_state)
+        self.network.eval()
 
 
 class BaseMhaMlp(BaseMlp):
@@ -882,19 +1005,22 @@ class BaseMhaMlp(BaseMlp):
             If the provided optimizer is neither a string nor an instance of Optimizer.
         """
         if isinstance(optim, str):
+            if optim not in self.SUPPORTED_OPTIMIZERS:
+                raise ValueError(f"Unknown Mealpy optimizer {optim!r}.")
             opt_class = get_optimizer_by_class(optim)
             if isinstance(optim_params, dict):
                 return opt_class(**optim_params)
-            else:
+            if optim_params is None:
                 return opt_class(epoch=300, pop_size=30)
-        elif isinstance(optim, Optimizer):
-            if isinstance(optim_params, dict):
-                if "name" in optim_params:  # Check if key exists and remove it
-                    optim.name = optim_params.pop("name")
-                optim.set_parameters(optim_params)
-            return optim
-        else:
-            raise TypeError(f"optimizer needs to set as a string and supported by Mealpy library.")
+        if isinstance(optim, Optimizer):
+            optimizer = deepcopy(optim)
+            parameters = dict(optim_params or {})
+            if "name" in parameters:
+                optimizer.name = parameters.pop("name")
+            if parameters:
+                optimizer.set_parameters(parameters)
+            return optimizer
+        raise TypeError("optim must be a Mealpy optimizer name or instance, with optional optim_params as a dictionary.")
 
     def get_name(self):
         """
@@ -913,7 +1039,8 @@ class BaseMhaMlp(BaseMlp):
             - It is intended to provide a consistent naming scheme for model instances
               based on the optimizer configuration.
         """
-        return f"{self.optimizer.name}-MLP-{self.optim_params}"
+        optimizer = self.optimizer or self.optim
+        return f"{getattr(optimizer, 'name', optimizer)}-MLP-{self.optim_params}"
 
     def build_model(self):
         """
@@ -925,7 +1052,7 @@ class BaseMhaMlp(BaseMlp):
             If the task is not recognized.
         """
         self.network = CustomMLP(self.size_input, self.size_output, self.hidden_layers, self.act_names,
-                               self.dropout_rates, self.task, self.act_output)
+                                 self.dropout_rates, self.task, self.act_output, self.seed).eval()
 
         self.optimizer = self._set_optimizer(self.optim, self.optim_params)
 
@@ -952,30 +1079,18 @@ class BaseMhaMlp(BaseMlp):
         ValueError
             If the bounds are not valid.
         """
-        if lb is None:
-            lb = (-1.,) * n_dims
-        elif isinstance(lb, numbers.Number):
-            lb = (lb, ) * n_dims
-        elif isinstance(lb, (list, tuple, np.ndarray)):
-            if len(lb) == 1:
-                lb = np.array(lb * n_dims, dtype=float)
-            else:
-                lb = np.array(lb, dtype=float).ravel()
+        def expand(bound, default):
+            bound = np.asarray(default if bound is None else bound, dtype=float).ravel()
+            if bound.size == 1:
+                return np.full(n_dims, bound[0])
+            if bound.size != n_dims:
+                raise ValueError(f"lb and ub must each contain one value or {n_dims} values.")
+            return bound
 
-        if ub is None:
-            ub = (1.,) * n_dims
-        elif isinstance(ub, numbers.Number):
-            ub = (ub, ) * n_dims
-        elif isinstance(ub, (list, tuple, np.ndarray)):
-            if len(ub) == 1:
-                ub = np.array(ub * n_dims, dtype=float)
-            else:
-                ub = np.array(ub, dtype=float).ravel()
-
-        if len(lb) != len(ub):
-            raise ValueError(f"Invalid lb and ub. Their length should be equal to 1 or {n_dims}.")
-
-        return np.array(lb).ravel(), np.array(ub).ravel()
+        lb, ub = expand(lb, -1.0), expand(ub, 1.0)
+        if not (np.all(np.isfinite(lb)) and np.all(np.isfinite(ub)) and np.all(lb <= ub)):
+            raise ValueError("Bounds must be finite and each lb must be less than or equal to ub.")
+        return lb, ub
 
     def objective_function(self, solution=None):
         """
@@ -992,10 +1107,18 @@ class BaseMhaMlp(BaseMlp):
             The fitness value, representing the loss for the current solution.
         """
         X_train, y_train = self.data
-        self.network.set_weights(solution)
-        y_pred = self.network(X_train).detach().cpu().numpy()
-        loss_train = self.metric_class(y_train, y_pred).get_metric_by_name(self.obj_name)[self.obj_name]
-        return np.mean([loss_train])
+        # Every thread must evaluate its own weights. Process workers already receive a copy.
+        network = deepcopy(self.network) if self.mode == "thread" else self.network
+        network.set_weights(solution)
+        with torch.no_grad():
+            output = network(X_train)
+            if self.task in _CLASSIFICATION_TASKS:
+                probabilities = network.class_probabilities(output, self.task == "binary_classification")
+                if self.obj_name in PROBABILITY_METRICS:
+                    return classification_metric(self.obj_name, y_train, probabilities.cpu().numpy())
+                return classification_metric(self.obj_name, y_train, probabilities.argmax(dim=-1).cpu().numpy())
+        loss = self.metric_class(y_train, output.cpu().numpy()).get_metric_by_name(self.obj_name)[self.obj_name]
+        return np.mean(loss)
 
     def _fit(self, X, y):
         """
@@ -1018,22 +1141,15 @@ class BaseMhaMlp(BaseMlp):
         self.data = (X, y)
 
         log_to = "console" if self.verbose else "None"
-        if self.obj_name is None:
-            raise ValueError("obj_name can't be None")
-        else:
-            if self.obj_name in self.SUPPORTED_REG_OBJECTIVES.keys():
-                minmax = self.SUPPORTED_REG_OBJECTIVES[self.obj_name]
-            elif self.obj_name in self.SUPPORTED_CLS_OBJECTIVES.keys():
-                minmax = self.SUPPORTED_CLS_OBJECTIVES[self.obj_name]
-            else:
-                raise ValueError("obj_name is not supported. Please check the library: permetrics to see the supported objective function.")
-        problem = {
-            "obj_func": self.objective_function,
-            "bounds": FloatVar(lb=lb, ub=ub),
-            "minmax": minmax,
-            "log_to": log_to,
-        }
-        self.optimizer.solve(problem, mode=self.mode, n_workers=self.n_workers, termination=self.termination, seed=self.seed)
+        objectives = self.SUPPORTED_CLS_OBJECTIVES if self.task in _CLASSIFICATION_TASKS else self.SUPPORTED_REG_OBJECTIVES
+        if self.obj_name not in objectives:
+            raise ValueError(f"Unsupported objective {self.obj_name!r} for {self.task}. Choose from {list(objectives)}.")
+        seed = _normalize_seed(self.seed)
+        problem = Problem(obj_func=self.objective_function, bounds=FloatVar(lb=lb, ub=ub),
+                          minmax=objectives[self.obj_name], log_to=log_to, seed=seed)
+        # Mealpy infers the objective shape lazily. Do this before workers share the problem.
+        _ = problem.n_objs
+        self.optimizer.solve(problem, mode=self.mode, n_workers=self.n_workers, termination=deepcopy(self.termination), seed=seed)
         self.network.set_weights(self.optimizer.g_best.solution)
         self.loss_train = np.array(self.optimizer.history.list_global_best_fit)
         return self

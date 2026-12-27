@@ -14,9 +14,10 @@ from metaperceptron import MhaMlpTuner
 @pytest.fixture
 def sample_data():
     """Creates sample data for testing"""
-    X = np.random.rand(20, 5)
-    y_classification = np.random.randint(0, 2, size=20)
-    y_regression = np.random.rand(20)
+    rng = np.random.default_rng(42)
+    X = rng.random((20, 5))
+    y_classification = rng.integers(0, 2, size=20)
+    y_regression = rng.random(20)
     return X, y_classification, y_regression
 
 

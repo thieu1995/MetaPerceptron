@@ -128,6 +128,7 @@ class TimeSeriesDifferencer:
         if interval < 1:
             raise ValueError("Interval for differencing must be at least 1.")
         self.interval = interval
+        self.original_data = None
 
     def difference(self, X):
         self.original_data = X.copy()
@@ -207,27 +208,29 @@ class Data:
     def check_y(y):
         if y is None:
             return y
-        y = np.squeeze(np.asarray(y))
+        y = np.asarray(y)
         if y.ndim == 1:
-            y = np.reshape(y, (-1, 1))
+            y = y.reshape(-1, 1)
         return y
 
     @staticmethod
     def scale(X, scaling_methods=('standard',), list_dict_paras=None):
-        X = np.squeeze(np.asarray(X))
+        X = np.asarray(X)
         if X.ndim == 1:
-            X = np.reshape(X, (-1, 1))
-        if X.ndim >= 3:
-            raise TypeError(f"Invalid X data type. It should be array-like with shape (n samples, m features)")
+            X = X.reshape(-1, 1)
+        if X.ndim != 2:
+            raise TypeError("X must be array-like with shape (n_samples, n_features).")
         scaler = DataTransformer(scaling_methods=scaling_methods, list_dict_paras=list_dict_paras)
         data = scaler.fit_transform(X)
         return data, scaler
 
     @staticmethod
     def encode_label(y):
-        y = np.squeeze(np.asarray(y))
+        y = np.asarray(y)
+        if y.ndim == 2 and y.shape[1] == 1:
+            y = y[:, 0]
         if y.ndim != 1:
-            raise TypeError(f"Invalid y data type. It should be a vector / array-like with shape (n samples,)")
+            raise TypeError("y must be a vector or column containing one label per sample.")
         scaler = LabelEncoder()
         data = scaler.fit_transform(y)
         return data, scaler
