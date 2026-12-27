@@ -1,9 +1,33 @@
+.. _mlp-architectures:
+
 MLP architectures
 =================
 
-The default ``architecture="mlp"`` is a fully connected feed-forward network.
-``hidden_layers=(64, 32, 16)`` specifies three hidden layers. All four
-estimators also accept ``architecture="residual"``.
+Choose an architecture with the ``architecture`` parameter. Both training
+methods support classification and regression.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 25 55
+
+   * - ``architecture``
+     - Training
+     - Structure
+   * - ``"mlp"``
+     - Gradient or Mealpy
+     - Fully connected feed-forward layers (default)
+   * - ``"residual"``
+     - Gradient or Mealpy
+     - Dense blocks with skip connections
+   * - ``"tabm"``
+     - Gradient
+     - Shared weights and member adapters in each hidden layer
+   * - ``"tabm-mini"``
+     - Gradient
+     - One input adapter and fully shared hidden layers
+
+``hidden_layers=(64, 32, 16)`` specifies three hidden layers for a plain MLP,
+or three blocks for a residual MLP. A single integer specifies one layer or block.
 
 Residual MLP
 ------------
@@ -34,15 +58,17 @@ to support varying widths and sample-wise layer normalization. See
 TabM
 ----
 
-``MlpClassifier`` and ``MlpRegressor`` support ``architecture="tabm"`` for
-numeric tabular features. TabM trains several MLP members together. Hidden
+``MlpClassifier`` and ``MlpRegressor`` accept ``architecture="tabm"``.
+Provide numeric features as a two-dimensional array with one row per sample
+and encode categorical features before passing them to the estimator.
+TabM trains several MLP members together. Hidden
 layers share their dense weight matrices and learn member-specific input
 scales, output scales, and biases. Each member has its own prediction head.
 
 Training minimizes the mean loss across members on the same batch.
 Validation and prediction use the mean of member probabilities for
 classification or the mean of member outputs for regression. Set
-``ensemble_size`` to control the number of members.
+``ensemble_size`` to a positive integer to control the number of members. The default is 32.
 
 .. code-block:: python
 
@@ -63,3 +89,5 @@ TabM-mini
 Set ``architecture="tabm-mini"`` to keep a single trainable feature scaling
 adapter at the input and share all hidden layer parameters. The independent
 prediction heads, ``ensemble_size``, and prediction aggregation work as in TabM.
+
+Both TabM variants use the same :ref:`probability-output` as the other classifier architectures.

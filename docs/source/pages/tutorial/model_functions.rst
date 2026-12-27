@@ -42,6 +42,31 @@ After you define model, here are several functions you can call in model object.
     ## Load model
     trained_model = MhaMlpRegressor.load_model(load_path="history", filename="traditional_mlp.pkl")
 
-Both classifiers return one probability column per label in ``classes_`` order.
-For binary classification, use ``model.predict_proba(X)[:, 1:2]`` to select the
-positive-class column with the same shape as in version 2.2.
+.. _probability-output:
+
+Classifier probability output
+-----------------------------
+
+Starting in 2.3, ``MlpClassifier`` and ``MhaMlpClassifier`` return an array with
+shape ``(n_samples, n_classes)`` from ``predict_proba(X)``. Column ``i`` gives
+the probability of label ``model.classes_[i]``. For two classes, the output
+has two columns and each row sums to one.
+
+Use the second column if your code expects the probability of ``classes_[1]``.
+The slice retains the ``(n_samples, 1)`` shape used in version 2.2.
+
+.. code-block:: python
+
+    import numpy as np
+    from metaperceptron import MlpClassifier
+
+    X = [[-2.0], [-1.0], [1.0], [2.0]]
+    y = ["cold", "cold", "warm", "warm"]
+    model = MlpClassifier(epochs=5, valid_rate=None, seed=42, verbose=False).fit(X, y)
+
+    probabilities = model.predict_proba(X)
+    assert model.classes_.tolist() == ["cold", "warm"]
+    np.testing.assert_allclose(probabilities.sum(axis=1), 1.0)
+
+    warm_probability = probabilities[:, 1:2]
+    predicted_labels = model.predict(X)

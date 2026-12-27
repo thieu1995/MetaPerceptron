@@ -16,7 +16,7 @@
 [![Documentation Status](https://app.readthedocs.org/projects/metaperceptron/badge/?version=latest)](https://metaperceptron.readthedocs.io/en/latest/)
 [![Chat](https://img.shields.io/badge/Chat-on%20Telegram-blue)](https://t.me/+fRVCJGuGJg1mNDg1)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.10251021-blue)](https://doi.org/10.5281/zenodo.10251021)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/thieu1995/MetaPerceptron/blob/main/LICENSE)
 
 
 `MetaPerceptron` (Metaheuristic-optimized Multi-Layer Perceptron) is a powerful and extensible Python library that 
@@ -144,22 +144,33 @@ print(model.score(X_test_scaled, y_test))
 print(model.evaluate(y_true=y_test, y_pred=y_pred, list_metrics=["AS", "PS", "RS", "F2S", "CKS", "FBS"]))
 ```
 
-### Deep MLPs and reproducibility
+### Choose an MLP architecture
 
-Set `hidden_layers=(64, 32, 16)` to train a fully connected MLP with three hidden layers.
-Set `architecture="residual"` to train a deep network with skip connections through either
-the gradient or Mealpy estimators. [Tabular residual MLP paper](https://arxiv.org/abs/2106.11959)
+All architectures support classification and regression. Set `hidden_layers=(64, 32, 16)`
+to configure three hidden layers or residual blocks.
 
-With the gradient estimators, set `architecture="tabm"` or `architecture="tabm-mini"` and
-`ensemble_size=8` to train a parameter-sharing ensemble for numeric tabular data.
-TabM-mini learns one input adapter and shares all hidden layer parameters. [TabM paper](https://arxiv.org/abs/2410.24210)
+| `architecture` | Training | Structure |
+| --- | --- | --- |
+| `"mlp"` (default) | Gradient or Mealpy | Fully connected feed-forward layers |
+| `"residual"` | Gradient or Mealpy | Dense residual blocks with skip connections |
+| `"tabm"` | Gradient | An ensemble with shared weights and member-specific adapters |
+| `"tabm-mini"` | Gradient | An ensemble with one input adapter and fully shared hidden layers |
+
+TabM and TabM-mini take numeric features and use `ensemble_size` to set the number of members.
+[Architecture guide and examples](https://metaperceptron.readthedocs.io/en/latest/pages/quick_start.html#mlp-architectures)
+
+### Reproducibility
 
 Set `seed=42` for repeated training and pass the same `random_state` to any external data split.
 `MhaMlpComparator` records the seed for each trial, and `MhaMlpTuner(seed=42)` also seeds randomized search.
 A repeatable run uses the same data, device, software versions, and optimizer mode.
 
-Classifier `predict_proba(X)` returns one column per class in `classes_` order. Existing binary
-code that expects a single positive-class column can use `predict_proba(X)[:, 1:2]`.
+### Upgrading from 2.2
+
+Both classifiers return one column per class from `predict_proba(X)`, in `classes_` order.
+For binary tasks the output now has shape `(n_samples, 2)`. Use `model.predict_proba(X)[:, 1:2]`
+to select the probability of `model.classes_[1]` and retain the previous column shape.
+[Probability output guide](https://metaperceptron.readthedocs.io/en/latest/pages/quick_start.html#probability-output)
 
 ## 💬 Support
 

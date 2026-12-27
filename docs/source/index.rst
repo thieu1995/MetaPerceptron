@@ -49,7 +49,7 @@ Welcome to MetaPerceptron's documentation!
    :target: https://doi.org/10.5281/zenodo.10251021
 
 .. image:: https://img.shields.io/badge/License-GPLv3-blue.svg
-   :target: https://www.gnu.org/licenses/gpl-3.0
+   :target: https://github.com/thieu1995/MetaPerceptron/blob/main/LICENSE
 
 
 MetaPerceptron (Metaheuristic-optimized Multi-Layer Perceptron) is a Python library that implements variants and the

@@ -2,8 +2,7 @@
 Installation
 ============
 
-Library name: `MetaPerceptron`, but distributed as: `metaperceptron`. Therefore, you can
-
+MetaPerceptron requires Python 3.8 or later and Mealpy 3.1.0 or later.
 
 * Install the `current PyPI release <https://pypi.org/project/metaperceptron/>`_.
 
@@ -19,18 +18,15 @@ Library name: `MetaPerceptron`, but distributed as: `metaperceptron`. Therefore,
      cd MetaPerceptron
      python -m pip install .
 
-* Install the current development branch.
-
-  .. code-block:: bash
-
-     python -m pip install git+https://github.com/thieu1995/MetaPerceptron.git@dev/2.3.0
-
 Check the installed version from Python.
 
 .. code-block:: python
 
    import metaperceptron
    print(metaperceptron.__version__)
+
+If you are upgrading from 2.2, see :ref:`probability-output` for the binary
+classification API change.
 
 ========
 Tutorial
